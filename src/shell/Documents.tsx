@@ -1,5 +1,5 @@
 /** Everything written, in reading order: books, sections, chapters and subchapters. */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { ArrowDown, ArrowRightLeft, ArrowUp, BookMarked, BookPlus, ChevronRight, CopyPlus, Ellipsis, FilePlus2, FolderPlus, LibraryBig, MapPin, Pencil, Plus, Rows3, Trash2 } from 'lucide-react'
 import { onShelfUnder, shelfTree } from '../../shared/shelf.ts'
 import type { ShelfNode } from '../../shared/shelf.ts'
@@ -7,6 +7,7 @@ import { change, getState, openEntity, reveal, setState, toast, undo, useStore, 
 import { TypeIcon } from '../ui/parts.tsx'
 import { outermost, PickBar, usePicks } from './picks.tsx'
 import { duplicate, NameBox, RowMenu } from './RowMenu.tsx'
+import type { SpaceMenu } from './RowMenu.tsx'
 
 type Drop = { id: string | null; where: 'before' | 'inside' | 'after' } | null
 interface Row { n: ShelfNode; depth: number; parent: string | null; siblings: ShelfNode[] }
@@ -43,7 +44,7 @@ export function addDocument(parentId: string | null): void {
   openEntity(op.id!, 'document')
 }
 
-export function Documents() {
+export function Documents({ spaceMenu }: { spaceMenu: SpaceMenu }) {
   const w = useWorld()
   const openId = useStore((s) => (s.mode === 'document' ? s.openId : null))
   const docked = useStore((s) => s.docked)
@@ -52,7 +53,7 @@ export function Documents() {
   const [drag, setDrag] = useState<string[] | null>(null)
   const [drop, setDrop] = useState<Drop>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ row: Row | null; x: number; y: number } | null>(null)
   useEffect(() => { try { localStorage.setItem(memory, JSON.stringify([...shut])) } catch { /* storage full */ } }, [memory, shut])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,6 +176,18 @@ export function Documents() {
     ]
   }
 
+  const openMenu = (row: Row | null, x: number, y: number) => { if (!row || !picks.set.has(row.n.id)) picks.clear(); setMenu({ row, x, y }) }
+  // Empty space goes on from the last row, so it belongs to the book or section that row is in. Outside the books, it adds things.
+  useImperativeHandle(spaceMenu, () => (x, y, world) => {
+    let r = world || loose.length ? undefined : rows[rows.length - 1]
+    while (r && !r.n.folder) { const up: string | null = r.parent; r = rows.find((o) => o.n.id === up) }
+    openMenu(r ?? null, x, y)
+  })
+  const spaceItems = [
+    { icon: <BookPlus size={15} />, label: 'New book', run: () => addFolder('book', null) },
+    { icon: <FilePlus2 size={15} />, label: 'New document', run: () => addIn(null) },
+  ]
+
   const onKey = (ev: React.KeyboardEvent<HTMLElement>, r: Row) => {
     if (ev.target !== ev.currentTarget || picks.key(ev, r.n.id, removePicked)) return
     const list = [...(ev.currentTarget.closest('[role=tree]')?.querySelectorAll<HTMLElement>('[role=treeitem]') ?? [])]
@@ -198,7 +211,7 @@ export function Documents() {
     const label = `${KIND[n.kind]}: ${n.name}`
     return (
       <div key={n.id} role="treeitem" aria-level={depth + 1} aria-label={label} aria-expanded={n.children.length ? !shut.has(n.id) : undefined} aria-selected={picks.list.length ? picks.set.has(n.id) : n.id === openId} data-id={n.id}
-        tabIndex={0} className={`row doc-row${picks.set.has(n.id) ? ' picked' : n.id === openId ? ' on' : n.id === docked ? ' beside' : ''}${n.folder ? ' folder' : ''}${menu?.row.n.id === n.id ? ' aimed' : ''}${drop?.id === n.id ? ' drop-' + drop.where : ''}`}
+        tabIndex={0} className={`row doc-row${picks.set.has(n.id) ? ' picked' : n.id === openId ? ' on' : n.id === docked ? ' beside' : ''}${n.folder ? ' folder' : ''}${menu?.row?.n.id === n.id ? ' aimed' : ''}${drop?.id === n.id ? ' drop-' + drop.where : ''}`}
         style={{ paddingLeft: 4 + depth * 15 }} draggable={renaming !== n.id}
         title={n.folder ? undefined : KIND[n.kind]}
         onDragStart={(ev) => {
@@ -221,8 +234,7 @@ export function Documents() {
         onContextMenu={(ev) => {
           if (renaming === n.id) return
           ev.preventDefault()
-          if (!picks.set.has(n.id)) picks.clear()
-          setMenu({ row: r, x: ev.clientX, y: ev.clientY })
+          openMenu(r, ev.clientX, ev.clientY)
         }}
         onKeyDown={(ev) => onKey(ev, r)}>
         <span className={'twist' + (shut.has(n.id) ? '' : ' open')} style={{ visibility: n.children.length ? 'visible' : 'hidden' }} onClick={(ev) => { ev.stopPropagation(); toggle(n.id) }}><ChevronRight size={14} /></span>
@@ -254,7 +266,7 @@ export function Documents() {
         {rows.slice(looseAt).map(row)}
       </div>
       <PickBar n={picks.list.length} trash={removePicked} clear={picks.clear} />
-      {menu && <RowMenu label={menu.row.n.name} x={menu.x} y={menu.y} close={() => setMenu(null)} items={menuItems(menu.row)} />}
+      {menu && <RowMenu label={menu.row?.n.name ?? 'Documents'} x={menu.x} y={menu.y} close={() => setMenu(null)} items={menu.row ? menuItems(menu.row) : spaceItems} />}
     </div>
   )
 }

@@ -51,6 +51,9 @@ function Box({ label, x, y, close, room, children }: { label: string; x: number;
 
 const what = (w: World, ids: string[]) => (ids.length === 1 ? w.entities[ids[0]].name : `${ids.length} things`)
 
+/** Set by the list that is showing: opens a menu for the sidebar's empty space, or for the world itself. */
+export type SpaceMenu = { current: ((x: number, y: number, world: boolean) => void) | null }
+
 /** Finds where on the map the things should go. */
 export function MovePanel({ w, ids, close }: { w: World; ids: string[]; close: () => void }) {
   const from = new Set(ids.map((id) => w.entities[id].parentId))

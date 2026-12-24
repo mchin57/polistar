@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Clock, FileText, LayoutDashboard, LayoutGrid, ListChecks, PanelRight, Redo2, Search, Settings, Share2, Trash2, Undo2, X, CalendarRange } from 'lucide-react'
 import { runChecks } from '../shared/checks.ts'
 import { pathOf } from '../shared/ops.ts'
@@ -14,6 +14,7 @@ import { Dock, startWidth } from './shell/Dock.tsx'
 import { Documents } from './shell/Documents.tsx'
 import { Library } from './shell/Library.tsx'
 import { Outline } from './shell/Outline.tsx'
+import type { SpaceMenu } from './shell/RowMenu.tsx'
 import { closeWorld, dismissToast, getState, openEntity, openWorld, redo, select, setState, travel, undo, useStore, useWorld } from './store.ts'
 import type { Mode } from './store.ts'
 import { TypeIcon } from './ui/parts.tsx'
@@ -86,10 +87,17 @@ function Workspace() {
     return () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', mouse); document.removeEventListener('mouseup', mouse) }
   }, [])
 
+  const spaceMenu: SpaceMenu = useRef(null)
   const path = pathOf(w, openId)
   return (
     <div className={'app' + (docked ? ' with-dock' : selectedId ? ' with-inspector' : '')} style={docked ? { ['--dock' as string]: `${dockWidth}px` } : undefined}>
-      <nav className="side" aria-label="World" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('input, textarea')) e.preventDefault() }}>
+      <nav className="side" aria-label="World" onContextMenu={(e) => {
+        const at = e.target as HTMLElement
+        // A row or a menu has already dealt with its own.
+        if (e.defaultPrevented || at.closest('input, textarea')) return
+        e.preventDefault()
+        if (!at.closest('.menu, dialog')) spaceMenu.current?.(e.clientX, e.clientY, !!at.closest('.world-name'))
+      }}>
         <div className="side-top">
           <button type="button" className="icon-btn" title="All worlds" aria-label="All worlds" onClick={closeWorld}><LayoutGrid size={17} /></button>
           <button type="button" className="world-name" onClick={() => openEntity(w.rootId, 'board')}>{w.name}</button>
@@ -107,7 +115,7 @@ function Workspace() {
           <button type="button" role="tab" aria-selected={side === 'documents'} onClick={() => { setSide('documents'); setState({ picked: [] }) }}>Documents</button>
           <button type="button" role="tab" aria-selected={side === 'library'} onClick={() => { setSide('library'); setState({ picked: [] }) }}>Library</button>
         </div>
-        {side === 'outline' ? <Outline /> : side === 'documents' ? <Documents /> : <Library />}
+        {side === 'outline' ? <Outline spaceMenu={spaceMenu} /> : side === 'documents' ? <Documents spaceMenu={spaceMenu} /> : <Library />}
         <div className="side-foot">
           <button type="button" className="btn quiet" onClick={() => setState({ dialog: 'trash' })}><Trash2 size={15} /> Trash</button>
           <span className={'save' + (offline ? ' bad' : '')} role="status">{offline ? 'Not connected' : saving ? 'Saving…' : 'Saved'}</span>

@@ -103,6 +103,49 @@ test('outline: the right-click menu renames, copies, moves and deletes', async (
   await expect(page.locator('.react-flow__node.selected')).toContainText('Ashen')
 })
 
+test('right-clicking empty sidebar space opens the menu of the innermost folder there', async ({ page }) => {
+  const world = await fresh(page, [['planet', 'Ash']])
+  const menu = page.getByRole('menu')
+  const space = async (list: string) => {
+    await page.keyboard.press('Escape')
+    const box = (await page.getByRole('tree', { name: list }).boundingBox())!
+    await page.mouse.click(box.x + 120, box.y + box.height - 40, { button: 'right' })
+  }
+  await space('Everything in this world')
+  await expect(menu).toHaveAccessibleName(world)
+  cli(world, 'add', 'collection', 'Relics')
+  await expect(row(page, 'Relics')).toBeVisible()
+  await space('Everything in this world')
+  await expect(menu).toHaveAccessibleName('Relics')
+  await press(page, 'Rename')
+  await page.keyboard.type('Finds')
+  await page.keyboard.press('Enter')
+  cli(world, 'add', 'note', 'Coin', '--in', 'Finds')
+  await row(page, 'Finds').locator('.twist').click()
+  await expect(row(page, 'Coin')).toBeVisible()
+  await space('Everything in this world')
+  await expect(menu).toHaveAccessibleName('Finds')
+  // The rest of the bar does the same, but the world's own name is the world.
+  await page.keyboard.press('Escape')
+  await page.locator('.side-foot').click({ button: 'right', position: { x: 130, y: 15 } })
+  await expect(menu).toHaveAccessibleName('Finds')
+  await page.keyboard.press('Escape')
+  await page.locator('.world-name').click({ button: 'right' })
+  await expect(menu).toHaveAccessibleName(world)
+  await page.keyboard.press('Escape')
+  await row(page, 'Ash').click({ button: 'right' })
+  await expect(menu).toHaveAccessibleName('Ash')
+
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: 'Documents' }).click()
+  await space('Documents')
+  await expect(menu.getByRole('button')).toHaveText(['New book', 'New document'])
+  cli(world, 'new-book', 'Ashfall')
+  await expect(page.getByRole('treeitem', { name: 'Book: Ashfall' })).toBeVisible()
+  await space('Documents')
+  await expect(menu).toHaveAccessibleName('Ashfall')
+})
+
 test('documents: several at once into a new book, into another, and out again', async ({ page }) => {
   const world = await fresh(page, [['chapter', 'One'], ['chapter', 'Two'], ['chapter', 'Three']])
   cli(world, 'new-book', 'Ashfall')

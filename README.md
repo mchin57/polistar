@@ -16,7 +16,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Write about it | Hover and click the page icon, or switch to **Page**. `@` links something, `/` adds headings and lists. |
 | Write a chapter | Open **Documents** on the left. **New book**, then the `+` beside it for sections, chapters and subchapters. Drag to reorder. |
 | See where a document is on the map | Right-click it in **Documents**, then **Show on the map** |
-| Rename, move, copy or delete something | Right-click it in the sidebar |
+| Rename, move, copy or delete something | Right-click it in the sidebar. The empty space there belongs to the folder at the end of the list. |
 | Link a word to a place | Highlight it, click **Link**, pick the place. Clicking the link goes there and keeps the document open at the side. |
 | Return to where you were | The arrows at the top left, or `Alt+Left` and `Alt+Right`. This never changes your work. |
 | Add your own assets | Select something and click **Save to Library**, or open **Library** and click **Add my own pictures**. They work in every world. |

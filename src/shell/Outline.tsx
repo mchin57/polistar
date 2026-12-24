@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { ArrowRightLeft, BookmarkPlus, ChevronRight, ClipboardPaste, Copy, CopyPlus, FileText, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { childrenOf, pathOf, subtreeIds } from '../../shared/ops.ts'
 import { entityType } from '../../shared/entityTypes.ts'
@@ -9,10 +9,11 @@ import { TypeIcon } from '../ui/parts.tsx'
 import { saveMine } from './mine.ts'
 import { outermost, PickBar, usePicks } from './picks.tsx'
 import { canPaste, copyThings, duplicate, MovePanel, NameBox, pasteThings, RowMenu, trashThings } from './RowMenu.tsx'
+import type { SpaceMenu } from './RowMenu.tsx'
 
 type Drop = { id: string; where: 'before' | 'inside' | 'after' } | null
 
-export function Outline() {
+export function Outline({ spaceMenu }: { spaceMenu: SpaceMenu }) {
   const w = useWorld()
   const openId = useStore((s) => s.openId)
   const local = useStore((s) => s.mode === 'board' || s.mode === 'document')
@@ -79,6 +80,13 @@ export function Outline() {
     ]
   }
 
+  const openMenu = (id: string, x: number, y: number) => { if (!picks.set.has(id)) picks.clear(); setMenu({ id, x, y }) }
+  // Empty space goes on from the last row: it belongs to that row if it is a folder, or else to the one it is in.
+  useImperativeHandle(spaceMenu, () => (x, y, world) => {
+    const last = rows[rows.length - 1].e
+    openMenu(world ? w.rootId : last.type === 'collection' || kids.get(last.id)?.length ? last.id : last.parentId ?? w.rootId, x, y)
+  })
+
   const onKey = (ev: React.KeyboardEvent<HTMLElement>, e: Entity) => {
     if (ev.target !== ev.currentTarget || picks.key(ev, e.id, trash)) return
     const rowsEl = [...(ev.currentTarget.closest('[role=tree]')?.querySelectorAll<HTMLElement>('[role=treeitem]') ?? [])]
@@ -116,7 +124,7 @@ export function Outline() {
             }}
             onDrop={(ev) => { ev.preventDefault(); land() }}
             onClick={(ev) => { if (!picks.click(ev, e.id)) openEntity(e.id) }}
-            onContextMenu={(ev) => { if (renaming === e.id) return; ev.preventDefault(); if (!picks.set.has(e.id)) picks.clear(); setMenu({ id: e.id, x: ev.clientX, y: ev.clientY }) }} onKeyDown={(ev) => onKey(ev, e)}>
+            onContextMenu={(ev) => { if (renaming === e.id) return; ev.preventDefault(); openMenu(e.id, ev.clientX, ev.clientY) }} onKeyDown={(ev) => onKey(ev, e)}>
             <span className={'twist' + (open.has(e.id) ? ' open' : '')} style={{ visibility: n ? 'visible' : 'hidden' }} onClick={(ev) => { ev.stopPropagation(); toggle(e.id) }}><ChevronRight size={14} /></span>
             <TypeIcon type={e.type} size={15} />
             {renaming === e.id ? <NameBox name={e.name} done={(v) => rename(e, v)} /> : <span className="row-name" title={e.name}>{e.name}</span>}
