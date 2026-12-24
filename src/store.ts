@@ -52,7 +52,8 @@ let state: State = {
   docked: null, naming: null, canBack: false, canForward: false,
 }
 let server: World | null = null
-let pending: { changeId: string; ops: Op[]; at: string }[] = []
+/** `rev` is known once the server has the change, even if word of it has not come back through the events. */
+let pending: { changeId: string; ops: Op[]; at: string; rev?: number }[] = []
 let events: EventSource | null = null
 const clientId = crypto.randomUUID()
 const listeners = new Set<() => void>()
@@ -138,10 +139,16 @@ export function closeWorld(): void {
 
 interface ChangeEvent { rev: number; patches: Patch[]; actor: Actor; label: string; clientId?: string; changeId?: string }
 
+const RETRY = 2000
 function listen(id: string): void {
   const es = (events = new EventSource(`/api/worlds/${id}/events`))
   es.onopen = () => { if (state.offline) { setState({ offline: false }); void resync() } }
-  es.onerror = () => setState({ offline: true })
+  es.onerror = () => {
+    if (events !== es) return
+    setState({ offline: true })
+    // The browser retries a lost connection, but not one it closed itself, as it does when it saves or stops the page.
+    if (es.readyState === EventSource.CLOSED) setTimeout(() => { if (events === es) listen(id) }, RETRY)
+  }
   es.addEventListener('change', (e) => {
     if (events === es) receive(JSON.parse((e as MessageEvent).data))
   })
@@ -169,9 +176,18 @@ function receive(c: ChangeEvent): void {
 async function resync(): Promise<void> {
   if (!server) return
   try {
-    server = await api.world(server.id)
+    const fresh = await api.world(server.id)
+    if (server?.id !== fresh.id) return
+    server = fresh
+    settle()
     rebuild()
   } catch { setState({ offline: true }) }
+}
+
+/** Forgets pending changes the server's state already holds, so they are not applied twice. */
+function settle(): void {
+  const rev = server?.rev ?? 0
+  pending = pending.filter((p) => p.rev === undefined || p.rev > rev)
 }
 
 /** Recomputes `world`, and leaves places that no longer exist. */
@@ -219,7 +235,12 @@ export function change(ops: LooseOp[], label: string, opts: { expectDocRev?: Rec
   const worldId = server.id
   const done = queue.then(async () => {
     try {
-      await api.ops(worldId, { ops: prepared, actor: 'you', label, clientId, changeId, expectDocRev: opts.expectDocRev })
+      const { rev } = await api.ops(worldId, { ops: prepared, actor: 'you', label, clientId, changeId, expectDocRev: opts.expectDocRev })
+      const mine = pending.find((p) => p.changeId === changeId)
+      if (mine) {
+        mine.rev = rev
+        if (server && server.rev >= rev) { settle(); rebuild() }
+      }
       return null
     } catch (err) {
       const e = err instanceof ApiError ? err : new ApiError(String(err), 0)

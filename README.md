@@ -28,6 +28,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Move a group | Put a frame around it and drag the frame's title |
 | Select several | On the board: hold Shift and drag, or Ctrl-click. In the sidebar: Ctrl-click to add one, Shift-click for a range. Then drag them, right-click, or press Delete. |
 | Find anything | `Ctrl+K` |
+| Save | Nothing to do: it saves as you type. `Ctrl+S` saves at once. |
 | Undo anything, including what Claude did | `Ctrl+Z`, or the clock button for the history |
 
 **Timeline** shows everything with a year. **Connections** shows who is tied to whom. **Loose ends** lists contradictions and unfinished things.

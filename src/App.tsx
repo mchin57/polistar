@@ -65,7 +65,14 @@ function Workspace() {
         return
       }
       const k = e.key.toLowerCase()
-      const typing = (e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')
+      const typing = (e.target as HTMLElement).closest<HTMLElement>('input, textarea, [contenteditable="true"]')
+      if (k === 's' && !e.shiftKey && !e.altKey) {
+        // Everything saves itself. The browser would save the web page instead, and cut the connection doing it.
+        e.preventDefault()
+        // Fields and documents save when left.
+        if (typing) { typing.blur(); typing.focus({ preventScroll: true }) }
+        return
+      }
       if (k === 'k') { e.preventDefault(); setState({ dialog: getState().dialog === 'search' ? null : 'search' }) }
       else if (typing) return
       else if (k === 'z') { e.preventDefault(); void (e.shiftKey ? redo() : undo()) }
