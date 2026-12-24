@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Orbit } from 'lucide-react'
+import { NotebookText, Orbit } from 'lucide-react'
 import type { WorldInfo } from '../../shared/types.ts'
 import { api } from '../api.ts'
-import { openWorld } from '../store.ts'
+import { openWorld, toast } from '../store.ts'
 import { ago } from './DialogHead.tsx'
 import { ImportButton } from './ImportButton.tsx'
+import { VaultDialog } from './VaultDialog.tsx'
 import './picker.css'
 
 export function WorldPicker() {
@@ -13,6 +14,7 @@ export function WorldPicker() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [vault, setVault] = useState(false)
   const say = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export function WorldPicker() {
     if (name.trim()) void run(() => api.createWorld(name.trim(), 'blank'))
   }
 
-  return (
+  return (<>
     <main className="picker">
       <div className="picker-col">
         <header>
@@ -71,9 +73,14 @@ export function WorldPicker() {
           <div className="picker-more">
             <button className="btn" disabled={busy} onClick={() => void run(() => api.createWorld('', 'example'))}>Explore the example</button>
             <ImportButton onDone={(info) => void run(async () => info)} onError={setError} />
+            <button type="button" className="btn" disabled={busy} onClick={() => setVault(true)}><NotebookText size={15} /> Import an Obsidian vault</button>
           </div>
         </section>
       </div>
     </main>
-  )
+    {vault && <VaultDialog onClose={() => setVault(false)} onDone={(w, left) => {
+      setVault(false)
+      void run(async () => w).then(() => toast(`Imported ${w.name} with ${w.entities.toLocaleString('en')} things.${left ? ` ${left === 1 ? 'One file' : `${left} files`} did not come along in full.` : ''}`))
+    }} />}
+  </>)
 }

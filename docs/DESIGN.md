@@ -34,6 +34,10 @@ A local app for storyboarding a world. One person uses it in the browser, and Cl
 
 Writes go to a temporary file and are then renamed over the old one (retry on EPERM/EBUSY: Windows virus scanners hold files). Saving is debounced by 150 ms and flushed on exit. The server is the only writer.
 
+## Obsidian import
+
+`server/vault.ts` reads the files (never writes there), `server/obsidian.ts` turns their text into ops and is where every translation rule lives. It always makes a new world. Folders and notes become entities; a note named like its folder becomes the folder's own page. Embedded notes are copied in as quotes, `%% comments %%` become sticky notes, canvases become boards, properties become fields, dates, and, when they link to a note, connections.
+
 ## HTTP API (127.0.0.1:5200, `POLISTAR_PORT` overrides)
 
 All errors: `{ "error": "sentence a person can read" }` with a 4xx/5xx status. OpError is 422.
@@ -54,6 +58,9 @@ All errors: `{ "error": "sentence a person can read" }` with a 4xx/5xx status. O
 | `POST /api/worlds/:id/assets` | raw image body, `Content-Type: image/…` → `{ name }` (hash-based name; max 25 MB; png, jpg, webp, gif only, checked by magic bytes) |
 | `GET /api/worlds/:id/assets/:name` | the file, cached forever |
 | `GET /api/worlds/:id/export` | `.zip`: `world.json`, `assets/`, `pages/` with the tree as readable Markdown folders, and `books/` with each book as one file |
+| `GET /api/vaults` | Obsidian vaults this computer knows of (from Obsidian's own `obsidian.json`; `POLISTAR_OBSIDIAN` overrides) |
+| `POST /api/vaults/preview` | `{ path }` → what each note would become, what cannot come along. Changes nothing. |
+| `POST /api/vaults/import` | `{ path, name?, types? }` → `{ world, left, missing }`. `types` corrects guesses by path; `""` leaves out. |
 | `GET /api/library` | My assets, newest first |
 | `POST /api/library?name=&type=` | raw image body → an asset made from that picture |
 | `POST /api/library/:id` | `{ name?, removed? }`; removing only hides it, so it can be undone |

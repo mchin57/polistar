@@ -7,6 +7,7 @@ import type { Actor, ViewState } from '../shared/types.ts'
 import { MAX_ASSET, readJson, StoreError, validId, writeAtomic } from './files.ts'
 import { MyLibrary } from './library.ts'
 import type { Change, WorldStore } from './store.ts'
+import { importVault, knownVaults, previewVault } from './vault.ts'
 
 const JSON_MAX = 20 * 1024 * 1024
 const ZIP_MAX = 500 * 1024 * 1024
@@ -115,6 +116,14 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
       }
     }
     if (first === 'import' && route === 'POST 1') return send(res, 200, store.import(await body(req, ZIP_MAX)))
+    if (first === 'vaults') {
+      if (route === 'GET 1') return send(res, 200, knownVaults())
+      if (route === 'POST 2' && id === 'preview') return send(res, 200, previewVault((await json(req)).path))
+      if (route === 'POST 2' && id === 'import') {
+        const b = await json(req)
+        return send(res, 200, importVault(store, b.path, b.name, b.types))
+      }
+    }
     if (first === 'library') {
       if (route === 'GET 1') return send(res, 200, mine.list())
       if (route === 'POST 1') {

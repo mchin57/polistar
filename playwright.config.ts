@@ -10,5 +10,5 @@ export default defineConfig({
   workers: 4,
   timeout: 20_000,
   use: { baseURL: 'http://localhost:5298', channel: 'chrome', viewport: { width: 1440, height: 900 }, trace: 'off', actionTimeout: 4000, screenshot: 'only-on-failure' },
-  webServer: { command: 'node server/main.ts', url: 'http://localhost:5298/api/health', env: { POLISTAR_DATA: data, POLISTAR_PORT: '5298' } },
+  webServer: { command: 'node server/main.ts', url: 'http://localhost:5298/api/health', env: { POLISTAR_DATA: data, POLISTAR_PORT: '5298', POLISTAR_OBSIDIAN: path.join(data, 'no-vaults.json') } },
 })

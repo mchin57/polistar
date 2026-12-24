@@ -157,6 +157,10 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'note', label: 'Page', plural: 'Pages', group: 'Story', icon: 'FileText', color: '#b9b4c9', view: 'page', background: 'plain',
     fields: [], prompts: ['Anything that has no other home yet.'], inside: ['note'],
   },
+  {
+    key: 'collection', label: 'Collection', plural: 'Collections', group: 'Story', icon: 'Folder', color: '#a9a4ba', view: 'card', background: 'plain',
+    fields: [], prompts: ['What do these have in common?'], inside: ['note', 'collection'],
+  },
 ]
 
 const byKey = new Map(ENTITY_TYPES.map((t) => [t.key, t]))

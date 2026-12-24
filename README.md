@@ -19,6 +19,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Link a word to a place | Highlight it, click **Link**, pick the place. Clicking the link goes there and keeps the document open at the side. |
 | Return to where you were | The arrows at the top left, or `Alt+Left` and `Alt+Right`. This never changes your work. |
 | Add your own assets | Select something and click **Save to Library**, or open **Library** and click **Add my own pictures**. They work in every world. |
+| Bring in an Obsidian vault | **All worlds → Import an Obsidian vault**. You can correct what each note becomes first. The vault is only read, never changed. |
 | Connect two things | Drag from one of the dots on a card's edge to another card |
 | Show the same thing in two places | Drag it from the outline onto the board. It becomes a shortcut. |
 | Use your own map | The mountain button, then "Upload a map or picture" |

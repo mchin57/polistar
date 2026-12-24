@@ -126,12 +126,14 @@ test('link a word, follow it with the document kept beside, and go back', async 
   await expect(page.locator('.ProseMirror a')).toHaveText('red one')
   await saved(page)
 
+  // Tests share one server and so one record of what is on screen: ask what this page told it.
+  const told = page.waitForRequest((r) => r.url().endsWith('/api/view') && /"docked":"e-/.test(r.postData() ?? ''))
   await page.locator('.ProseMirror a').click()
   await expect(crumb(page)).toHaveText('Kessra')
   await expect(node(page, 'Little Kess')).toBeVisible()
+  await told
   const dock = page.locator('.dock')
   await expect(dock.locator('.ProseMirror')).toContainText('We landed on the red one.')
-  expect(cli(world, 'status')).toContain('Document open beside it: Untitled document')
 
   // It is still a real editor, and stays while moving around.
   await dock.locator('.ProseMirror').click()

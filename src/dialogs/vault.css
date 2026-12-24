@@ -1,0 +1,28 @@
+.vault-error { margin: 0 18px 10px; padding: 9px 12px; border: 1px solid var(--danger); border-radius: var(--r-m); color: var(--danger); overflow-wrap: anywhere; }
+.vault-choose { display: grid; gap: 14px; padding: 0 18px 18px; }
+.vault-choose ul { max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-m); }
+.vault-choose li + li { border-top: 1px solid var(--line); }
+.vault-choose li button { display: grid; gap: 2px; width: 100%; padding: 9px 12px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.vault-choose li button:hover { background: var(--hover); }
+.vault-choose li button:focus-visible { outline-offset: -2px; }
+.vault-choose li span { font-size: 12px; }
+.vault-choose form { display: grid; gap: 10px; justify-items: start; }
+.vault-choose label { width: 100%; }
+
+.vault-review { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 0 18px 16px; }
+.vault-tree, .vault-tree ul { margin: 0; padding: 0; list-style: none; }
+.vault-tree { flex: 1 1 auto; min-height: 140px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-m); padding: 4px 0; }
+.vault-row { display: flex; align-items: center; gap: 7px; min-height: 34px; padding-right: 8px; }
+.vault-row:hover { background: var(--hover); }
+.vault-row.out .vault-name { color: var(--text-3); text-decoration: line-through; }
+.vault-row > svg { flex: none; }
+.vault-row .icon-btn { width: 22px; height: 22px; }
+.vault-gap { flex: none; width: 22px; }
+.vault-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-name em { margin-left: 8px; font-size: 12px; font-style: normal; color: var(--text-3); }
+.vault-row select { flex: none; width: 128px; min-height: 28px; padding: 2px 6px; font-size: 13px; }
+.vault-review details { font-size: 13px; }
+.vault-review summary { cursor: pointer; }
+.vault-review details ul { max-height: 130px; overflow: auto; margin: 6px 0 0; padding-left: 18px; color: var(--text-2); overflow-wrap: anywhere; }
+.vault-review details span { margin-left: 8px; color: var(--text-3); }
+.vault-foot { display: flex; justify-content: flex-end; gap: 8px; }

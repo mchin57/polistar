@@ -9,6 +9,7 @@ import { runChecks, yearText } from '../shared/checks.ts'
 import { ENTITY_TYPES, entityType, RELATION_KINDS, relationKind } from '../shared/entityTypes.ts'
 import { assetOps, countNodes, LIBRARY } from '../shared/library/index.ts'
 import type { AssetNode } from '../shared/library/types.ts'
+import type { VaultPreview } from '../server/vault.ts'
 import { pieceOps, sizeOf, topOf } from '../shared/piece.ts'
 import type { MyAsset } from '../shared/piece.ts'
 import { shelfPath, shelfTree } from '../shared/shelf.ts'
@@ -58,6 +59,8 @@ const HELP: Record<string, string> = {
   goto: 'goto <entity> [--mode board|document]  —  move the person\'s screen there',
   upload: 'upload <image file>  —  prints the asset name',
   export: 'export <out.zip>',
+  vaults: 'vaults  —  Obsidian vaults on this computer',
+  'import-vault': 'import-vault <folder> [--name n] [--dry-run] [--types file.json|-]\n    Makes a new world from an Obsidian vault, which is only read. --dry-run lists what each note would become.\n    --types corrects the guesses: {"path in the vault": "type"}; "" leaves something out, with all inside it.',
   help: 'help [command]',
 }
 const COMMON = 'Every command takes --world <id|name> and --json. Changing commands take --label "what you did".\nEntities can be given as id, name, or path such as "Meridian/Kessra".'
@@ -68,12 +71,13 @@ const ALLOWED: Record<string, string[]> = {
   status: [], worlds: [], 'new-world': ['example'], tree: ['depth'], show: [], search: [], types: [], library: [], 'library-show': [],
   'save-asset': ['name'], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
   place: ['under', 'loose', 'before', 'label'], 'rename-book': ['label'], 'remove-book': ['label'],
+  vaults: [], 'import-vault': ['name', 'dry-run', 'types'],
   add: [...EDIT, 'in', 'under'], use: ['in', 'name', 'x', 'y', 'label'], set: [...EDIT, 'name', 'type'], move: ['x', 'y', 'label'],
   delete: ['label'], restore: ['label'], doc: ['set', 'append', 'file', 'append-file', 'rev', 'label'],
   note: ['color', 'x', 'y', 'label'], relate: ['note', 'start', 'end', 'label'], unrelate: ['label'], apply: ['label'],
   check: [], undo: [], redo: [], history: ['limit'], goto: ['mode'], upload: [], export: [], help: [],
 }
-const FLAGS = new Set(['json', 'example', 'help', 'loose'])
+const FLAGS = new Set(['json', 'example', 'help', 'loose', 'dry-run'])
 
 class Fail extends Error {}
 
@@ -431,6 +435,25 @@ async function run(): Promise<void> {
     case 'library-show': {
       const a = asset(arg(0, 'an asset id'))
       return print(a, () => [`${a.id} [${a.category}]`, ...assetText(a.node), ...(a.relations ?? []).map((r) => `connection: ${r.from} ${relationKind(r.kind).label} ${r.to}${r.note ? ` — ${r.note}` : ''}`)].join('\n'))
+    }
+    case 'vaults': {
+      const list = await call<{ path: string; name: string }[]>('/vaults')
+      return print(list, () => list.map((v) => `${v.name}  ${v.path}`).join('\n') || 'Obsidian knows of no vaults here. Give the folder to import-vault yourself.')
+    }
+    case 'import-vault': {
+      const folder = path.resolve(arg(0, 'the vault folder'))
+      const lost = (r: { left: { path: string; why: string }[]; missing: string[] }) => [
+        ...(r.left.length ? ['Not brought along in full:', ...r.left.map((l) => `  ${l.path} — ${l.why}`)] : []),
+        ...(r.missing.length ? [`Links to notes that do not exist, now plain text: ${r.missing.join(', ')}`] : []),
+      ]
+      if (has('dry-run')) {
+        const p = await post<VaultPreview>('/vaults/preview', { path: folder })
+        return print(p, () => [`${p.name}: nothing imported yet. Each path and its type:`, ...p.entries.map((e) => `  ${e.path}  [${e.type || 'left out'}]${e.why ? `  from ${e.why}` : ''}`), ...lost(p)].join('\n'))
+      }
+      let types: unknown = {}
+      if (has('types')) { try { types = JSON.parse(readInput(opt('types')!)) } catch (err) { throw err instanceof Fail ? err : new Fail(`--types is not valid JSON: ${(err as Error).message}`) } }
+      const r = await post<{ world: WorldInfo; left: { path: string; why: string }[]; missing: string[] }>('/vaults/import', { path: folder, name: opt('name'), types })
+      return print(r, () => [`Imported ${r.world.name} (${r.world.id}) with ${r.world.entities} things.`, ...lost(r)].join('\n'))
     }
     case 'picture-asset': {
       const file = arg(0, 'an image file')

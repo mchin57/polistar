@@ -1,6 +1,7 @@
 import type { HistoryEntry, ViewState, World, WorldInfo, Actor } from '../shared/types.ts'
 import type { Op } from '../shared/ops.ts'
 import type { MyAsset } from '../shared/piece.ts'
+import type { VaultPreview } from '../server/vault.ts'
 
 export class ApiError extends Error {
   status: number
@@ -34,6 +35,9 @@ export const api = {
   pictureAsset: (file: Blob, name: string, type: string) =>
     call<MyAsset>(`/library?${new URLSearchParams({ name, type })}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file }),
   lend: (worldId: string, assetId: string) => call<MyAsset>(`/worlds/${worldId}/lend`, json('POST', { assetId })),
+  vaults: () => call<{ path: string; name: string }[]>('/vaults'),
+  previewVault: (path: string) => call<VaultPreview>('/vaults/preview', json('POST', { path })),
+  importVault: (path: string, name: string, types: Record<string, string>) => call<{ world: WorldInfo; left: { path: string; why: string }[] }>('/vaults/import', json('POST', { path, name, types })),
   importWorld: (file: Blob) => call<WorldInfo>('/import', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file }),
 }
 export const myPictureUrl = (name: string) => `/api/library/pictures/${name}`

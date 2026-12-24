@@ -45,6 +45,7 @@ An entity can be given as an id, a name, or a path such as `"Tessaly/Kessra"`. I
     place "Landfall" --under "Part one" --before "Dust"      reading order; --loose takes it out of the book
     save-asset "Kessra"                               keep a copy in My assets, for use in any world
     picture-asset ship.png --name "Gull" --type ship  an asset from the user's own picture
+    import-vault "C:/path/My vault" --dry-run         what an Obsidian vault would become; without --dry-run it imports
     goto "Kessra"                                     moves the user's screen there
 
 `types` lists types with their fields, and connection kinds. Use those field keys where they fit; any other key becomes a custom field.
@@ -72,6 +73,7 @@ Write it to a file and run `apply <file>`, or pipe it to `apply -`. If any op is
 - **Link names** in documents: `[Kessra](world:<id>)`, or `(world:$ref)` inside an `apply`. Links feed "Mentioned in".
 - **Formatting** in documents is Markdown, plus `<u>underline</u>` and `<span style="font-family: Georgia; font-size: 14pt">…</span>`. Keep the user's spans when you edit; do not add your own unless asked.
 - **The user's prose is theirs.** Write or rewrite chapter text only when asked, and add to the end instead of replacing.
+- **Obsidian vaults** become a new world with `import-vault`; `vaults` lists the ones on this computer. Run it with `--dry-run` first, correct wrong types with `--types`, and tell the user what will not come along. Only import a vault the user named.
 - **Leave positions out** unless layout matters: new cards find a free spot. Sizes for laying out by hand: token 128×152, card 240×232, page 340×400, note 190×150, with gaps of 30 or more.
 - `delete` only moves to the trash. `undo` undoes the newest change by anyone, so check `history` before using it.
 - Give `apply` a short past-tense label. The user sees it.

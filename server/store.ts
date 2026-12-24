@@ -194,6 +194,30 @@ export class WorldStore {
     return this.adopt(world)
   }
 
+  /** Makes a new world from ops. `fill` is given a way to add pictures to it. */
+  build(name: string, fill: (save: (picture: Uint8Array) => string) => LooseOp[]): WorldInfo {
+    if (name.length > 200) throw new StoreError(422, 'That name is too long.')
+    const id = this.freeId(slug(name))
+    const dir = this.dir(id)
+    try {
+      const ops = prepareOps(fill((data) => {
+        const file = hashName(data)
+        const to = path.join(dir, 'assets', file)
+        if (!fs.existsSync(to)) writeAtomic(to, data)
+        return file
+      }))
+      const at = new Date().toISOString()
+      const world = blankWorld(id, name, at)
+      applyOps(world, ops, at)
+      return this.adopt(world)
+    } catch (err) {
+      // The folder is new, so it holds nothing but this unfinished world.
+      this.cache.delete(id)
+      fs.rmSync(dir, { recursive: true, force: true })
+      throw err
+    }
+  }
+
   /** Applies ops as one change set. Every accepted request bumps rev, so the sender always hears back. */
   apply(id: string, req: ApplyRequest): { rev: number; ids: Record<string, string>; change: Change } {
     const l = this.load(id)

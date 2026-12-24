@@ -1,5 +1,5 @@
 /** Finds things that contradict each other or were left unfinished. Suggestions, never blockers. */
-import { childrenOf, isTrashed, pathOf } from './ops.ts'
+import { isTrashed, pathOf } from './ops.ts'
 import { linkedIds, plain } from './text.ts'
 import { relationKind } from './entityTypes.ts'
 import type { Entity, World } from './types.ts'
@@ -19,7 +19,16 @@ export function yearText(w: World, y: number): string {
   return w.calendar.suffix ? `${y} ${w.calendar.suffix}` : String(y)
 }
 
-export function runChecks(w: World): Finding[] {
+/** What a page links to and says, kept for as long as the page stays the same. */
+const read = new WeakMap<Entity, { linked: string[]; body: string }>()
+function reading(e: Entity): { linked: string[]; body: string } {
+  let r = read.get(e)
+  if (!r) read.set(e, r = { linked: linkedIds(e.doc), body: plain(e.doc.replace(/\[(?:\\.|[^\]\\])*\]\([^)]*\)/g, ' ')) })
+  return r
+}
+
+/** `quick` finds only contradictions and broken links, for the count that is always on screen. */
+export function runChecks(w: World, quick = false): Finding[] {
   const out: Finding[] = []
   const live = Object.values(w.entities).filter((e) => !isTrashed(w, e.id))
   const ok = (id: string) => !!w.entities[id] && !isTrashed(w, id)
@@ -35,7 +44,7 @@ export function runChecks(w: World): Finding[] {
       if (p.start !== undefined && e.start < p.start) add('contradiction', `early:${e.id}`, `${e.name} happens in ${y(e.start)}, but ${p.name} only begins in ${y(p.start)}.`, e.id, p.id)
       if (p.end !== undefined && e.start > p.end) add('contradiction', `late:${e.id}`, `${e.name} happens in ${y(e.start)}, after ${p.name} ended in ${y(p.end)}.`, e.id, p.id)
     }
-    for (const id of linkedIds(e.doc)) {
+    if (e.doc) for (const id of reading(e).linked) {
       if (!ok(id)) add('broken', `link:${e.id}:${id}`, `The page for ${e.name} links to something that ${w.entities[id] ? `is in the trash (${w.entities[id].name})` : 'no longer exists'}.`, e.id)
     }
   }
@@ -73,19 +82,35 @@ export function runChecks(w: World): Finding[] {
     if (!apart) add('contradiction', `warally:${r.id}`, `${w.entities[r.from].name} and ${w.entities[r.to].name} are both allied and at war. Add years if one came first.`, r.from, r.to)
   }
 
-  // Names that appear in a document without being linked.
+  if (quick) return out
+
+  // Names that appear in a document without being linked. Names are looked up by their first word,
+  // so that a world with thousands of pages needs one pass over each page and not one for each name.
   const names = live.filter((e) => e.name.length >= 4 && e.id !== w.rootId)
   const dupes = new Map<string, Entity[]>()
-  for (const e of names) dupes.set(e.name.toLowerCase(), [...(dupes.get(e.name.toLowerCase()) ?? []), e])
+  for (const e of names) { const k = e.name.toLowerCase(), l = dupes.get(k); if (l) l.push(e); else dupes.set(k, [e]) }
+  const byWord = new Map<string, { e: Entity; at: number; n: number }[]>()
+  names.forEach((e, n) => {
+    const m = /[\p{L}\p{N}]+/u.exec(e.name)
+    if (!m || dupes.get(e.name.toLowerCase())!.length > 1) return
+    const l = byWord.get(m[0]), x = { e, at: m.index, n }
+    if (l) l.push(x); else byWord.set(m[0], [x])
+  })
+  const letter = /[\p{L}\p{N}]/u
   for (const e of live) {
     if (!e.doc) continue
-    const linked = new Set(linkedIds(e.doc))
-    const body = plain(e.doc.replace(/\[(?:\\.|[^\]\\])*\]\([^)]*\)/g, ' '))
-    for (const n of names) {
-      if (n.id === e.id || linked.has(n.id) || dupes.get(n.name.toLowerCase())!.length > 1 || !body.includes(n.name)) continue
-      if (new RegExp(`(?<![\\p{L}\\p{N}])${n.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(body)) {
-        add('link', `mention:${e.id}:${n.id}`, `The page for ${e.name} mentions ${n.name} without a link.`, e.id, n.id)
+    const { linked, body } = reading(e)
+    const found = new Map<Entity, number>()
+    for (const m of body.matchAll(/[\p{L}\p{N}]+/gu)) {
+      for (const x of byWord.get(m[0]) ?? []) {
+        const from = m.index - x.at, to = from + x.e.name.length
+        if (x.e.id === e.id || found.has(x.e) || !body.startsWith(x.e.name, from) || from < 0) continue
+        if ((from > 0 && letter.test(body[from - 1])) || (to < body.length && letter.test(body[to])) || linked.includes(x.e.id)) continue
+        found.set(x.e, x.n)
       }
+    }
+    for (const [n] of [...found].sort((a, b) => a[1] - b[1])) {
+      add('link', `mention:${e.id}:${n.id}`, `The page for ${e.name} mentions ${n.name} without a link.`, e.id, n.id)
     }
   }
   for (const [, same] of dupes) {
@@ -93,9 +118,10 @@ export function runChecks(w: World): Finding[] {
       add('unfinished', `same:${same.map((e) => e.id).sort().join(':')}`, `${same.length} things are called ${same[0].name}: ${same.map((e) => pathOf(w, e.id).slice(-2, -1)[0]?.name).join(', ')}.`, ...same.map((e) => e.id))
     }
   }
+  const parents = new Set(live.map((e) => e.parentId))
   for (const e of live) {
     if (e.id === w.rootId) continue
-    const empty = !e.summary && !e.doc.trim() && !Object.values(e.fields).some(Boolean) && !childrenOf(w, e.id).length && !Object.keys(w.boards[e.id]?.items ?? {}).length
+    const empty = !e.summary && !e.doc.trim() && !Object.values(e.fields).some(Boolean) && !parents.has(e.id) && !Object.keys(w.boards[e.id]?.items ?? {}).length
     if (empty) add('unfinished', `empty:${e.id}`, `${e.name} is only a name so far.`, e.id)
   }
   return out

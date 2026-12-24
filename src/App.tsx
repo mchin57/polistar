@@ -54,7 +54,7 @@ function Workspace() {
   const [dockWidth, setDockWidth] = useState(startWidth)
   const here = w.entities[openId]
   const local = mode === 'board' || mode === 'document'
-  const wrong = useMemo(() => runChecks(w).filter((f) => f.kind === 'contradiction' || f.kind === 'broken').length, [w])
+  const wrong = useMemo(() => runChecks(w, true).length, [w])
 
   useEffect(() => { document.title = `${local ? here.name : w.name} · Polistar` }, [here.name, w.name, local])
   useEffect(() => {
