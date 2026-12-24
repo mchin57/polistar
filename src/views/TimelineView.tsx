@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { CalendarCog, ChevronDown, ChevronRight, Maximize2, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { ENTITY_TYPES, entityType } from '../../shared/entityTypes.ts'
-import { isTrashed, pathOf } from '../../shared/ops.ts'
+import { isTrashed, newId, pathOf } from '../../shared/ops.ts'
 import { yearText } from '../../shared/checks.ts'
 import type { Entity, Era, World } from '../../shared/types.ts'
-import { change, reveal, select, useStore, useWorld } from '../store.ts'
+import { change, reveal, select, useStore, useWorld, toast, undo } from '../store.ts'
 import { TypeIcon, useDismiss } from '../ui/parts.tsx'
 import { CalendarSettings } from './CalendarSettings.tsx'
 import { parseYear } from './CommitInput.tsx'
@@ -83,7 +83,7 @@ function lanesOf(world: World, dated: Entity[], by: 'kind' | 'place'): Lane[] {
 function fit(world: World, dated: Entity[], width: number): Cam {
   const years = dated.flatMap((e) => (e.end === undefined ? [e.start!] : [e.start!, e.end]))
   if (world.calendar.now !== undefined) years.push(world.calendar.now)
-  if (!years.length) for (const era of world.calendar.eras) years.push(era.start, era.end ?? era.start)
+  for (const era of world.calendar.eras) years.push(era.start, era.end ?? era.start)
   let lo = Math.min(...(years.length ? years : [0])), hi = Math.max(...(years.length ? years : [100]))
   if (hi - lo < 10) { const mid = (lo + hi) / 2; lo = mid - 5; hi = mid + 5 }
   const span = Math.min(MAX_SPAN, hi - lo)
@@ -92,7 +92,8 @@ function fit(world: World, dated: Entity[], width: number): Cam {
   return { t0: lo - 30 / k, k }
 }
 
-interface AddForm { x: number; y: number; year: number }
+/** `era`: the one being changed. Without it the form adds something new. */
+interface AddForm { x: number; y: number; year: number; kind: 'event' | 'era'; era?: Era }
 interface Drag { id: string; year: number; px: number; py: number }
 
 export function TimelineView() {
@@ -223,17 +224,23 @@ export function TimelineView() {
     }
   }
 
-  function openForm(clientX?: number, clientY?: number) {
+  /** Where a new era most likely begins: where the last one ended. */
+  function nextEra(): number | undefined {
+    const last = world.calendar.eras.at(-1)
+    return last?.end ?? (last ? undefined : world.calendar.now)
+  }
+  function openForm(kind: AddForm['kind'], clientX?: number, clientY?: number, era?: Era) {
     const c = chart.current?.getBoundingClientRect()
     const tr = track.current?.getBoundingClientRect()
-    if (!c || !tr) { setAdding({ x: 16, y: 16, year: world.calendar.now ?? 0 }); return }
+    if (!c || !tr) { setAdding({ x: 16, y: 16, kind, year: (kind === 'era' ? nextEra() : undefined) ?? world.calendar.now ?? 0 }); return }
     const sx = clientX ?? tr.left + tr.width / 2
     const step = niceStep(4 / k)
-    const year = clientX === undefined && world.calendar.now !== undefined ? world.calendar.now : Math.round((t0 + (sx - tr.left) / k) / step) * step
+    const usual = kind === 'era' ? nextEra() : world.calendar.now
+    const year = era ? era.start : clientX === undefined && usual !== undefined ? usual : Math.round((t0 + (sx - tr.left) / k) / step) * step
     setAdding({
       x: Math.max(8, Math.min(c.width - 268, sx - c.left - 20)),
-      y: Math.max(8, Math.min(c.height - 190, (clientY ?? c.top + 90) - c.top)),
-      year,
+      y: Math.max(8, Math.min(c.height - 270, (clientY ?? c.top + 90) - c.top)),
+      year, kind, era,
     })
   }
   function addEvent(name: string, year: number) {
@@ -242,8 +249,23 @@ export function TimelineView() {
     setAdding(null)
     const op = made.ops[0]
     if (op.op === 'entity.create' && op.id) select(op.id)
+    bringIn(year)
+  }
+  function bringIn(year: number) {
     const x = (year - t0) * k
     if (width && (x < 0 || x > width - 60)) setCam({ t0: year - width / 2 / k, k })
+  }
+  function saveEra(name: string, start: number, end: number | null) {
+    const old = adding?.era, eras = world.calendar.eras
+    const next: Era = { id: old?.id ?? newId('era'), name, start, ...(end !== null && { end }) }
+    if (!change([{ op: 'world.update', calendar: { eras: old ? eras.map((e) => (e.id === old.id ? next : e)) : [...eras, next] } }], old ? `Changed the era “${name}”` : `Added the era “${name}”`)) return
+    setAdding(null)
+    bringIn(start)
+  }
+  function removeEra(era: Era) {
+    setAdding(null)
+    const label = `Removed the era “${era.name}”`
+    if (change([{ op: 'world.update', calendar: { eras: world.calendar.eras.filter((e) => e.id !== era.id) } }], label)) toast(label, 'info', { label: 'Undo', run: () => void undo() })
   }
 
   const closeSettings = () => { (document.activeElement as HTMLElement | null)?.blur(); setSettings(false) }
@@ -256,7 +278,8 @@ export function TimelineView() {
   const eraRows = useMemo(() => layoutEras(world.calendar.eras), [world.calendar.eras])
   const now = world.calendar.now
   const sx = (year: number) => (year - t0) * k
-  const headH = eraRows.rows * 22 + 24
+  // One row is always there, to show where eras go.
+  const headH = Math.max(1, eraRows.rows) * 22 + 24
 
   return (
     <div className="view tl">
@@ -280,34 +303,40 @@ export function TimelineView() {
           <button className="btn quiet" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><CalendarCog size={15} /> Calendar</button>
           {settings && <div className="menu tl-pop" role="dialog" aria-label="Calendar settings"><CalendarSettings world={world} /></div>}
         </div>
-        <button className="btn primary" onClick={() => openForm()}><Plus size={15} /> Add event</button>
+        <button className="btn" onClick={() => openForm('era')}><Plus size={15} /> Add era</button>
+        <button className="btn primary" onClick={() => openForm('event')}><Plus size={15} /> Add event</button>
       </header>
 
       <div
         className={'tl-chart' + (drag ? ' dragging' : '')} ref={chart}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); suppressClick.current = false } }}
-        onDoubleClick={(e) => { if (!nothing && !(e.target as Element).closest('[data-item], .tl-form')) openForm(e.clientX, e.clientY) }}
+        onDoubleClick={(e) => { const t = e.target as Element; if (!nothing && !t.closest('[data-item], .tl-era, .tl-form')) openForm(t.closest('.tl-head') ? 'era' : 'event', e.clientX, e.clientY) }}
       >
         {nothing ? (
           <div className="empty">
             <h2>Nothing has a date yet</h2>
-            <p>Add an event here, or give any planet, person or empire a start year in its details. It will show up on this line.</p>
-            <button className="btn primary" onClick={() => openForm()}><Plus size={15} /> Add event</button>
+            <p>Add an event here, or give any planet, person or empire a start year in its details. It will show up on this line. Eras are named stretches of history along the top.</p>
+            <div className="tl-start">
+              <button className="btn primary" onClick={() => openForm('event')}><Plus size={15} /> Add event</button>
+              <button className="btn" onClick={() => openForm('era')}><Plus size={15} /> Add era</button>
+            </div>
           </div>
         ) : (
           <>
             <div className="tl-head" style={{ height: headH }}>
-              <div className="tl-gutter" />
+              <div className="tl-gutter">Eras</div>
               <div className="tl-track" ref={track}>
+                {!eraRows.list.length && <span className="tl-hint">Double click here to add an era</span>}
                 {eraRows.list.map(({ era, row, until }) => {
                   const a = sx(era.start), b = until === undefined ? width + 20 : sx(until)
                   if (b < 0 || a > width) return null
                   return (
-                    <div key={era.id} className="tl-era" title={`${era.name}, ${fmt(era.start)}${era.end === undefined ? ' onward' : ' to ' + fmt(era.end)}`}
+                    <button key={era.id} type="button" className="tl-era" title={`${era.name}, ${fmt(era.start)}${era.end === undefined ? ' onward' : ' to ' + fmt(era.end)}. Click to change it.`}
+                      onClick={(ev) => openForm('era', ev.detail ? ev.clientX : undefined, ev.detail ? ev.clientY + 14 : undefined, era)}
                       style={{ left: a, width: Math.max(3, b - a - 2), top: row * 22 + 3 }}>
                       <span style={{ marginLeft: Math.max(0, Math.min(-a, b - a - textWidth(era.name) - 16)) }}>{era.name}</span>
-                    </div>
+                    </button>
                   )
                 })}
                 {ticks.filter((t) => sx(t) > 30 && sx(t) < width - 24 && (now === undefined || Math.abs(sx(t) - sx(now)) > 84))
@@ -355,13 +384,18 @@ export function TimelineView() {
             </div>
             <div className="tl-overlay" aria-hidden>
               <div className="tl-track">
+                {eraRows.list.map(({ era, until }, n) => {
+                  const a = sx(era.start), b = until === undefined ? width : sx(until)
+                  return b < 0 || a > width ? null : <i key={era.id} className={'tl-band' + (n % 2 ? ' odd' : '')} style={{ left: a, width: Math.max(1, b - a), top: headH }} />
+                })}
                 {ticks.map((t) => <i key={t} className="tl-grid" style={{ left: sx(t), top: headH - 6 }} />)}
                 {now !== undefined && sx(now) >= 0 && sx(now) <= width && <i className="tl-now" style={{ left: sx(now), top: headH - 3 }} />}
               </div>
             </div>
           </>
         )}
-        {adding && <AddEventForm key={`${adding.x}:${adding.year}`} at={adding} suffix={world.calendar.suffix} onAdd={addEvent} onClose={() => setAdding(null)} />}
+        {adding?.kind === 'event' && <AddEventForm key={`${adding.x}:${adding.year}`} at={adding} suffix={world.calendar.suffix} onAdd={addEvent} onClose={() => setAdding(null)} />}
+        {adding?.kind === 'era' && <EraForm key={`${adding.era?.id}:${adding.x}:${adding.year}`} at={adding} suffix={world.calendar.suffix} onSave={saveEra} onRemove={removeEra} onClose={() => setAdding(null)} />}
       </div>
 
       {drag && <div className="tl-readout" style={{ left: drag.px + 14, top: drag.py - 34 }} role="status">{fmt(drag.year)}</div>}
@@ -406,6 +440,37 @@ function AddEventForm({ at, suffix, onAdd, onClose }: { at: AddForm; suffix: str
       <div>
         <button type="button" className="btn quiet" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={!name.trim() || y === null}>Add event</button>
+      </div>
+    </form>
+  )
+}
+
+function EraForm({ at, suffix, onSave, onRemove, onClose }: { at: AddForm; suffix: string; onSave: (name: string, start: number, end: number | null) => void; onRemove: (era: Era) => void; onClose: () => void }) {
+  const ref = useRef<HTMLFormElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState(at.era?.name ?? '')
+  const [start, setStart] = useState(String(at.year))
+  const [end, setEnd] = useState(at.era?.end === undefined ? '' : String(at.era.end))
+  useDismiss(ref, onClose)
+  useEffect(() => { nameRef.current?.focus(); nameRef.current?.select() }, [])
+  const a = parseYear(start), b = end.trim() ? parseYear(end) : null
+  const backwards = a !== null && b !== null && b <= a
+  const ready = !!name.trim() && a !== null && !backwards && (!end.trim() || b !== null)
+  const unit = suffix && ` (${suffix})`
+  return (
+    <form className="tl-form" ref={ref} style={{ left: at.x, top: at.y }} aria-label={at.era ? 'Change era' : 'Add era'}
+      onSubmit={(e) => { e.preventDefault(); if (ready) onSave(name.trim(), a, b) }}>
+      <label><span className="label">Name of the era</span>
+        <input className="input" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="The Long Regency" maxLength={100} /></label>
+      <div className="tl-years">
+        <label><span className="label">Starts{unit}</span><input className="input" value={start} onChange={(e) => setStart(e.target.value)} inputMode="numeric" /></label>
+        <label><span className="label">Ends{unit}</span><input className="input" value={end} onChange={(e) => setEnd(e.target.value)} inputMode="numeric" placeholder="Not set" /></label>
+      </div>
+      <p className="muted">{backwards ? 'It has to end after it starts.' : 'Without an end, it lasts until the next era starts.'}</p>
+      <div>
+        {at.era && <button type="button" className="btn quiet danger" onClick={() => onRemove(at.era!)}>Remove</button>}
+        <button type="button" className="btn quiet" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!ready}>{at.era ? 'Save' : 'Add era'}</button>
       </div>
     </form>
   )

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
@@ -13,6 +14,8 @@ function png(w: number, h: number): Buffer {
 }
 
 let n = 0
+const env = { ...process.env, POLISTAR_DATA: process.env.POLISTAR_E2E_DATA, POLISTAR_PORT: '5298' }
+const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/polistar.ts', ...args, '--world', world], { env, encoding: 'utf8' })
 async function fresh(page: Page): Promise<string> {
   const name = `More ${test.info().workerIndex}-${++n}-${Date.now() % 1e6}`
   await page.goto('/')
@@ -116,4 +119,47 @@ test('the example world opens without errors in every view', async ({ page }) =>
     await page.waitForTimeout(300)
   }
   expect(errors).toEqual([])
+})
+
+test('timeline: add an era from the empty page and from the strip, change it, remove it, undo', async ({ page }) => {
+  const world = await fresh(page)
+  const eras = () => cli(world, 'eras').trim().split('\n')
+  await page.getByRole('button', { name: 'Timeline' }).click()
+  await page.locator('.tl-start').getByRole('button', { name: 'Add era' }).click()
+  const form = page.locator('.tl-form')
+  await form.getByLabel('Name of the era').fill('The Crossing')
+  await form.getByLabel('Starts').fill('100')
+  await form.getByLabel('Ends').fill('50')
+  await expect(form).toContainText('It has to end after it starts.')
+  await expect(form.getByRole('button', { name: 'Add era' })).toBeDisabled()
+  await form.getByLabel('Ends').fill('200')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.tl-era')).toHaveText(['The Crossing'])
+
+  // The next one is offered where the last one ended.
+  await page.locator('.tl-bar').getByRole('button', { name: 'Add era' }).click()
+  await expect(form.getByLabel('Starts')).toHaveValue('200')
+  await form.getByLabel('Name of the era').fill('The Quiet')
+  await page.keyboard.press('Enter')
+  await expect.poll(eras).toEqual(['The Crossing: 100 to 200', 'The Quiet: 200 to the next era'])
+
+  await page.locator('.tl-head .tl-track').dblclick({ position: { x: 8, y: 10 } })
+  await expect(page.getByRole('form', { name: 'Add era' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+
+  await page.locator('.tl-era', { hasText: 'The Quiet' }).click()
+  await form.getByLabel('Ends').fill('260')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(eras).toEqual(['The Crossing: 100 to 200', 'The Quiet: 200 to 260'])
+  await page.locator('.tl-era', { hasText: 'The Crossing' }).click()
+  await form.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.locator('.tl-era')).toHaveText(['The Quiet'])
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.tl-era')).toHaveCount(2)
+  cli(world, 'era', 'the quiet', '--end', 'none', '--name', 'The Hush')
+  await expect(page.locator('.tl-era').last()).toHaveText('The Hush')
+  await expect.poll(eras).toEqual(['The Crossing: 100 to 200', 'The Hush: 200 to the next era'])
+  cli(world, 'remove-era', 'The Hush')
+  await expect(page.locator('.tl-era')).toHaveCount(1)
 })

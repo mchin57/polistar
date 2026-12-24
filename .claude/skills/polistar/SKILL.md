@@ -43,6 +43,7 @@ An entity can be given as an id, a name, or a path such as `"Tessaly/Kessra"`. I
     new-book "Ashfall"                                also new-section "Part one" --under "Ashfall"
     add chapter "Landfall" --in "Kessra" --under "Ashfall" --doc-file draft.md
     place "Landfall" --under "Part one" --before "Dust"      reading order; --loose takes it out of the book
+    era "The Long Regency" --start 140 --end 350      add or change an era on the timeline; `eras` lists them
     copy "Kessra" --into "Vey"                        a copy with everything inside it; without --into, beside the original
     save-asset "Kessra"                               keep a copy in My assets, for use in any world
     picture-asset ship.png --name "Gull" --type ship  an asset from the user's own picture
