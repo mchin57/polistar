@@ -1,0 +1,232 @@
+/**
+ * Browser state. `server` is the last state the server confirmed; `world` is
+ * that plus our own changes still on their way. When someone else (Claude)
+ * changes the world, the pending changes are replayed on top.
+ */
+import { useSyncExternalStore } from 'react'
+import { applyPatches, enablePatches, produce } from 'immer'
+import type { Patch } from 'immer'
+import { applyOps, isTrashed, prepareOps } from '../shared/ops.ts'
+import type { LooseOp, Op } from '../shared/ops.ts'
+import type { Actor, ViewState, World } from '../shared/types.ts'
+import { api, ApiError } from './api.ts'
+
+enablePatches()
+
+export type Mode = ViewState['mode']
+export interface Toast { id: number; text: string; tone: 'info' | 'error' | 'claude'; action?: { label: string; run: () => void } }
+
+export interface State {
+  world: World | null
+  /** The entity whose board or document fills the main area. */
+  openId: string
+  mode: Mode
+  /** Selected entity: shown in the inspector. */
+  selectedId: string | null
+  /** Selected board items (ids on the open board). */
+  selectedItems: string[]
+  /** Bumped to ask the board to centre on an item. */
+  focus: { entityId: string; n: number } | null
+  toasts: Toast[]
+  saving: boolean
+  offline: boolean
+  /** Entities Claude just touched, for a brief highlight. */
+  touched: Record<string, number>
+  dialog: 'search' | 'history' | 'settings' | 'trash' | null
+}
+
+let state: State = {
+  world: null, openId: 'root', mode: 'board', selectedId: null, selectedItems: [], focus: null,
+  toasts: [], saving: false, offline: false, touched: {}, dialog: null,
+}
+let server: World | null = null
+let pending: { changeId: string; ops: Op[]; at: string }[] = []
+let events: EventSource | null = null
+const clientId = crypto.randomUUID()
+const listeners = new Set<() => void>()
+
+export function getState(): State { return state }
+export function setState(patch: Partial<State>): void {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+function subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } }
+/** `pick` must return a stable value (a field or a primitive), not a fresh object. */
+export function useStore<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore(subscribe, () => pick(state))
+}
+export function useWorld(): World {
+  const w = useStore((s) => s.world)
+  if (!w) throw new Error('No world is open')
+  return w
+}
+
+// ---------- toasts ----------
+let toastId = 0
+export function toast(text: string, tone: Toast['tone'] = 'info', action?: Toast['action']): void {
+  const id = ++toastId
+  setState({ toasts: [...state.toasts.slice(-3), { id, text, tone, action }] })
+  setTimeout(() => dismissToast(id), action ? 9000 : tone === 'error' ? 8000 : 4500)
+}
+export function dismissToast(id: number): void { setState({ toasts: state.toasts.filter((t) => t.id !== id) }) }
+
+// ---------- opening worlds ----------
+export async function openWorld(id: string): Promise<void> {
+  const w = await api.world(id)
+  events?.close()
+  server = w
+  pending = []
+  localStorage.setItem('orrery.world', id)
+  setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null })
+  listen(id)
+}
+export function closeWorld(): void {
+  events?.close(); events = null; server = null; pending = []
+  localStorage.removeItem('orrery.world')
+  setState({ world: null, selectedId: null, selectedItems: [], dialog: null })
+}
+
+interface ChangeEvent { rev: number; patches: Patch[]; actor: Actor; label: string; clientId?: string; changeId?: string }
+
+function listen(id: string): void {
+  const es = (events = new EventSource(`/api/worlds/${id}/events`))
+  es.onopen = () => { if (state.offline) { setState({ offline: false }); void resync() } }
+  es.onerror = () => setState({ offline: true })
+  es.addEventListener('change', (e) => {
+    if (events === es) receive(JSON.parse((e as MessageEvent).data))
+  })
+  es.addEventListener('goto', (e) => {
+    const g = JSON.parse((e as MessageEvent).data) as { entityId: string; mode?: Mode }
+    if (events === es) { reveal(g.entityId, g.mode); toast('Claude is showing you this', 'claude') }
+  })
+}
+
+function receive(c: ChangeEvent): void {
+  if (!server || c.rev <= server.rev) return
+  if (c.rev !== server.rev + 1) { void resync(); return }
+  try { server = applyPatches(server, c.patches) } catch { void resync(); return }
+  if (c.clientId === clientId) pending = pending.filter((p) => p.changeId !== c.changeId)
+  if (c.actor === 'claude') {
+    const now = Date.now()
+    const touched = { ...state.touched }
+    for (const p of c.patches) if ((p.path[0] === 'entities') && p.path[1]) touched[String(p.path[1])] = now
+    state = { ...state, touched }
+    toast(`Claude: ${c.label}`, 'claude', { label: 'Undo', run: () => void undo() })
+  }
+  rebuild()
+}
+
+async function resync(): Promise<void> {
+  if (!server) return
+  try {
+    server = await api.world(server.id)
+    rebuild()
+  } catch { setState({ offline: true }) }
+}
+
+/** Recomputes `world`, and leaves places that no longer exist. */
+function rebuild(): void {
+  if (!server) return
+  let world = server
+  for (const p of [...pending]) {
+    try { world = produce(world, (d) => applyOps(d, p.ops, p.at)) } catch { pending = pending.filter((x) => x !== p) }
+  }
+  const patch: Partial<State> = { world, saving: pending.length > 0 }
+  let open = state.openId
+  while (isTrashed(world, open) && open !== world.rootId) open = world.entities[open]?.parentId ?? world.rootId
+  if (open !== state.openId) patch.openId = open
+  if (state.selectedId && isTrashed(world, state.selectedId)) patch.selectedId = null
+  const items = world.boards[open]?.items ?? {}
+  if (state.selectedItems.some((i) => !items[i])) patch.selectedItems = state.selectedItems.filter((i) => items[i])
+  setState(patch)
+}
+
+// ---------- changing the world ----------
+let queue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Applies ops at once on screen and sends them to the server, in order.
+ * Returns the prepared ops (with ids), or null if they were not valid.
+ * `done` settles when saved; it resolves to an ApiError on failure.
+ */
+export function change(ops: LooseOp[], label: string, opts: { expectDocRev?: Record<string, number>; quiet?: boolean } = {}):
+  { ops: Op[]; done: Promise<ApiError | null> } | null {
+  if (!server || !state.world || !ops.length) return null
+  const at = new Date().toISOString()
+  let prepared: Op[]
+  let world: World
+  try {
+    prepared = prepareOps(ops)
+    world = produce(state.world, (d) => applyOps(d, prepared, at))
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), 'error')
+    return null
+  }
+  const changeId = crypto.randomUUID()
+  pending.push({ changeId, ops: prepared, at })
+  setState({ world, saving: true })
+  const worldId = server.id
+  const done = queue.then(async () => {
+    try {
+      await api.ops(worldId, { ops: prepared, actor: 'you', label, clientId, changeId, expectDocRev: opts.expectDocRev })
+      return null
+    } catch (err) {
+      const e = err instanceof ApiError ? err : new ApiError(String(err), 0)
+      pending = pending.filter((p) => p.changeId !== changeId)
+      rebuild()
+      if (!opts.quiet) toast(e.message, 'error')
+      return e
+    }
+  })
+  queue = done
+  return { ops: prepared, done }
+}
+
+export async function undo(): Promise<void> { await step('undo') }
+export async function redo(): Promise<void> { await step('redo') }
+async function step(kind: 'undo' | 'redo'): Promise<void> {
+  if (!server) return
+  await queue
+  try {
+    const r = await api[kind](server.id)
+    toast(`${kind === 'undo' ? 'Undid' : 'Redid'}: ${r.label}`)
+  } catch (err) { toast(err instanceof Error ? err.message : String(err), 'info') }
+}
+
+// ---------- moving around ----------
+/** Goes inside an entity: its board, or its document. */
+export function openEntity(id: string, mode?: Mode): void {
+  if (!state.world || isTrashed(state.world, id)) return
+  const m = mode ?? (state.mode === 'document' ? 'document' : 'board')
+  setState({ openId: id, mode: m, selectedId: null, selectedItems: [], dialog: null })
+}
+/** Shows an entity where it lives: opens its parent's board and selects it. */
+export function reveal(id: string, mode?: Mode): void {
+  const w = state.world
+  const e = w?.entities[id]
+  if (!w || !e || isTrashed(w, id)) return
+  if ((mode && mode !== 'board') || !e.parentId) { openEntity(id, mode ?? 'board'); return }
+  const item = Object.values(w.boards[e.parentId].items).find((i) => i.entityId === id)
+  setState({
+    openId: e.parentId, mode: 'board', selectedId: id, selectedItems: item ? [item.id] : [], dialog: null,
+    focus: { entityId: id, n: (state.focus?.n ?? 0) + 1 },
+  })
+}
+/** Selects without leaving the current view. */
+export function select(id: string | null): void { setState({ selectedId: id }) }
+
+// Tell the server what is on screen, so Claude knows what "this" is.
+let last = ''
+let viewTimer: ReturnType<typeof setTimeout> | undefined
+listeners.add(() => {
+  const sel = new Set<string>()
+  if (state.selectedId) sel.add(state.selectedId)
+  const items = state.world?.boards[state.openId]?.items ?? {}
+  for (const i of state.selectedItems) if (items[i]?.entityId) sel.add(items[i].entityId!)
+  const v = { worldId: state.world?.id ?? null, entityId: state.world ? state.openId : null, mode: state.mode, selection: [...sel] }
+  const s = JSON.stringify(v)
+  if (s === last) return
+  last = s
+  clearTimeout(viewTimer)
+  viewTimer = setTimeout(() => { api.setView(v).catch(() => {}) }, 250)
+})
