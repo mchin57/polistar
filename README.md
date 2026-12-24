@@ -10,7 +10,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 
 | To | Do this |
 |---|---|
-| Add something | Double-click the board, or press `A`. `N` adds a sticky note. **Document** in the same menu puts a page of writing on the board. |
+| Add something | Double-click the board, or press `A`. `N` adds a sticky note. |
 | Use a ready-made planet, empire, ship… | Open **Library** on the left, then click it or drag it in |
 | Go inside something | Double-click it. The path at the top leads back out. |
 | Write about it | Hover and click the page icon, or switch to **Page**. `@` links something, `/` adds headings and lists. |

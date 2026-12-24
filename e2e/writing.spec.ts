@@ -270,31 +270,3 @@ test('a connection the browser cut comes back, with what was typed meanwhile', a
   cli(world, 'add', 'chapter', 'Newcomer')
   await expect(doc(page, 'Newcomer')).toBeVisible()
 })
-
-test('add a document from the board, by click and by typing', async ({ page }) => {
-  await fresh(page)
-  const menu = page.getByRole('dialog', { name: 'Add to this board' })
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await menu.getByRole('button', { name: 'Document', exact: true }).click()
-  await expect(page.locator('.name-edit')).toBeFocused()
-  await page.keyboard.type('Field notes')
-  await page.keyboard.press('Enter')
-  await expect(node(page, 'Field notes')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await page.keyboard.type('doc')
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.name-edit')).toHaveValue('New document')
-  await page.keyboard.type('Second')
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.react-flow__node')).toHaveCount(2)
-
-  // It opens for writing, and is listed with the other documents.
-  await page.getByRole('button', { name: 'Open the page for Field notes' }).click()
-  await page.locator('.ProseMirror').click()
-  await page.keyboard.type('Dust again today.')
-  await saved(page)
-  await page.getByRole('tab', { name: 'Documents' }).click()
-  await expect(doc(page, 'Document: Field notes')).toBeVisible()
-  await expect(doc(page, 'Document: Second')).toBeVisible()
-})
