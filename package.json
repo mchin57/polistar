@@ -2,6 +2,7 @@
   "name": "polistar",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "A local app for storyboarding a world: nested boards, documents, notes, and a sci-fi starter library.",
   "engines": {

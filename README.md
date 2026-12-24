@@ -40,3 +40,7 @@ Worlds live in `data/worlds`, with documents as Markdown and hourly backups. Not
 ## For developers
 
 `npm run build`, `npm start`, `npm run check` (types and tests), `npm run test:e2e` (browser). [docs/DESIGN.md](docs/DESIGN.md) explains how it works, [docs/RESEARCH.md](docs/RESEARCH.md) why it is like this.
+
+## License
+
+[MIT](LICENSE)
