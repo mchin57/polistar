@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-const env = { ...process.env, ORRERY_DATA: process.env.ORRERY_E2E_DATA, ORRERY_PORT: '5298' }
-const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/orrery.ts', ...args, '--world', world], { env, encoding: 'utf8' })
+const env = { ...process.env, POLISTAR_DATA: process.env.POLISTAR_E2E_DATA, POLISTAR_PORT: '5298' }
+const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/polistar.ts', ...args, '--world', world], { env, encoding: 'utf8' })
 let n = 0
 async function fresh(page: Page): Promise<string> {
   const name = `Writing ${test.info().workerIndex}-${++n}-${Date.now() % 1e6}`
@@ -201,7 +201,7 @@ test('a very long chapter stays quick to type in, and keeps its place beside the
   const id = /\((e-[^)]+)\)/.exec(cli(world, 'show', 'Kessra'))![1]
   const words = 'The river ran backwards that year and nobody in the harbour would say so aloud, although the glasses slid. '
   const text = Array.from({ length: 300 }, (_, i) => `Paragraph ${i}. ${words.repeat(5)}${i === 200 ? `They saw [Kessra](world:${id}).` : ''}`).join('\n\n')
-  execFileSync('node', ['cli/orrery.ts', 'add', 'chapter', 'Long one', '--doc-file', '-', '--world', world], { env, input: text })
+  execFileSync('node', ['cli/polistar.ts', 'add', 'chapter', 'Long one', '--doc-file', '-', '--world', world], { env, input: text })
   await page.getByRole('tab', { name: 'Documents' }).click()
   await doc(page, 'Long one').click()
   await expect(page.locator('.ProseMirror')).toContainText('Paragraph 299')

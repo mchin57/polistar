@@ -1,6 +1,6 @@
 export type Theme = 'dark' | 'light' | 'system'
 
-const KEY = 'orrery.theme'
+const KEY = 'polistar.theme'
 let media: MediaQueryList | null = null
 
 export function readTheme(): Theme {

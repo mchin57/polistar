@@ -11,7 +11,7 @@ export const LATER = '2026-01-02T00:00:00.000Z'
 
 export const fresh = () => blankWorld('w', 'Test', AT)
 export const run = (w: World, ops: LooseOp[], at = AT) => produce(w, (d) => applyOps(d, prepareOps(ops), at))
-export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orrery-test-'))
+export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'polistar-test-'))
 export const clean = (dir: string) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 /** A PNG as far as the magic bytes go. */
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])

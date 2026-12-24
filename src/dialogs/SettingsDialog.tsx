@@ -73,7 +73,7 @@ export function SettingsDialog() {
 
         <section>
           <h3>Move this world to the trash</h3>
-          <p className="muted">It is moved to Orrery's trash folder. To confirm, type <strong>{world.name}</strong>.</p>
+          <p className="muted">It is moved to Polistar's trash folder. To confirm, type <strong>{world.name}</strong>.</p>
           <form className="set-row" onSubmit={(e) => { e.preventDefault(); if (typed.trim() === world.name) void remove() }}>
             <input className="input" aria-label="Type the world name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} />
             <button className="btn danger" disabled={typed.trim() !== world.name || removing}>Move to trash</button>

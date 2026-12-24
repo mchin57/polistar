@@ -46,7 +46,7 @@ export function Library() {
                 const more = countNodes(a.node) - 1
                 return (
                   <button key={a.id} type="button" className="asset" draggable title={a.node.summary + (more ? `\nComes with ${more} more inside.` : '')}
-                    onDragStart={(e) => { e.dataTransfer.setData('orrery/asset', a.id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => use(a)}>
+                    onDragStart={(e) => { e.dataTransfer.setData('polistar/asset', a.id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => use(a)}>
                     <ArtView entity={{ type: a.node.type, name: a.node.name, art: a.node.art ?? defaultArt(a.node.type, a.id) }} size={62} />
                     <span>{a.node.name}</span>
                     {more > 0 && <em>+{more}</em>}

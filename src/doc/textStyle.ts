@@ -1,7 +1,7 @@
 /** Font and size on a stretch of text, kept in Markdown as a small HTML span. */
 import { Mark, mergeAttributes } from '@tiptap/core'
 
-/** Shown name = what is stored. The first two come with Orrery, the rest with Windows and most other systems. */
+/** Shown name = what is stored. The first two come with Polistar, the rest with Windows and most other systems. */
 export const FONTS = ['Literata', 'Saira', 'Arial', 'Calibri', 'Cambria', 'Courier New', 'Georgia', 'Times New Roman', 'Verdana']
 export const SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36, 48]
 const STACK: Record<string, string> = {

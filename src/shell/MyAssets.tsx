@@ -26,7 +26,7 @@ export function MyAssets({ list, searching, use }: { list: MyAsset[]; searching:
           const top = topOf(a), more = sizeOf(a) - 1
           return (
             <button key={a.id} type="button" className="asset" draggable={renaming !== a.id} title={`${top.summary || a.name}${more ? `\nComes with ${more} more inside.` : ''}\nRight-click to rename or remove.`}
-              onDragStart={(ev) => { ev.dataTransfer.setData('orrery/asset', a.id); ev.dataTransfer.effectAllowed = 'copy' }}
+              onDragStart={(ev) => { ev.dataTransfer.setData('polistar/asset', a.id); ev.dataTransfer.effectAllowed = 'copy' }}
               onContextMenu={(ev) => { ev.preventDefault(); setMenu({ a, x: ev.clientX, y: ev.clientY }) }}
               onClick={() => { if (renaming !== a.id) use(a) }}>
               <ArtView entity={{ ...top, name: a.name }} size={62} src={top.image && myPictureUrl(top.image)} />

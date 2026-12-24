@@ -28,7 +28,7 @@ export class Saver {
   readonly id: string
   constructor(worldId: string, id: string) { this.worldId = worldId; this.id = id }
 
-  private get key() { return `orrery.draft.${this.worldId}.${this.id}` }
+  private get key() { return `polistar.draft.${this.worldId}.${this.id}` }
   private entity() {
     const w = getState().world
     return w?.id === this.worldId ? w.entities[this.id] : undefined

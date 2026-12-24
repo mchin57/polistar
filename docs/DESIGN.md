@@ -1,4 +1,4 @@
-# Orrery: design
+# Polistar: design
 
 A local app for storyboarding a world. One person uses it in the browser, and Claude can use it through a command line tool at the same time.
 
@@ -15,12 +15,12 @@ A local app for storyboarding a world. One person uses it in the browser, and Cl
 
 - `shared/` pure logic, no DOM and no Node APIs: `types.ts`, `ops.ts`, `layout.ts`, `entityTypes.ts`, `library/`, `checks.ts`, `text.ts`, `shelf.ts` (books), `piece.ts` (My assets: copying a thing out of one world and into another)
 - `server/` Node 24 runs the TypeScript directly (type stripping: no enums, no parameter properties, imports need `.ts`; type-only imports need `import type`). No web framework.
-- `cli/orrery.ts` what Claude's skill calls
+- `cli/polistar.ts` what Claude's skill calls
 - `src/` React app (Vite). `src/art/` draws the procedural pictures.
 
 ## Storage
 
-`data/` (override with `ORRERY_DATA`), ignored by git:
+`data/` (override with `POLISTAR_DATA`), ignored by git:
 
     data/worlds/<world-id>/world.json     everything except documents
     data/worlds/<world-id>/docs/<entity-id>.md
@@ -34,13 +34,13 @@ A local app for storyboarding a world. One person uses it in the browser, and Cl
 
 Writes go to a temporary file and are then renamed over the old one (retry on EPERM/EBUSY: Windows virus scanners hold files). Saving is debounced by 150 ms and flushed on exit. The server is the only writer.
 
-## HTTP API (127.0.0.1:5200, `ORRERY_PORT` overrides)
+## HTTP API (127.0.0.1:5200, `POLISTAR_PORT` overrides)
 
 All errors: `{ "error": "sentence a person can read" }` with a 4xx/5xx status. OpError is 422.
 
 | | |
 |---|---|
-| `GET /api/health` | `{ app: "orrery", version, dataDir }` |
+| `GET /api/health` | `{ app: "polistar", version, dataDir }` |
 | `GET /api/worlds` | `WorldInfo[]`, most recently updated first |
 | `POST /api/worlds` | `{ name, template: "blank" \| "example" }` → `WorldInfo` |
 | `DELETE /api/worlds/:id` | moves it to `data/trash` |

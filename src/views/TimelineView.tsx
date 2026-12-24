@@ -98,7 +98,7 @@ interface Drag { id: string; year: number; px: number; py: number }
 export function TimelineView() {
   const world = useWorld()
   const selectedId = useStore((s) => s.selectedId)
-  const [group, setGroup] = useState<'kind' | 'place'>(() => (localStorage.getItem('orrery.timeline.group') === 'place' ? 'place' : 'kind'))
+  const [group, setGroup] = useState<'kind' | 'place'>(() => (localStorage.getItem('polistar.timeline.group') === 'place' ? 'place' : 'kind'))
   const [width, setWidth] = useState(0)
   const [cam, setCamState] = useState<Cam | null>(() => cameras.get(world.id) ?? null)
   const [settings, setSettings] = useState(false)
@@ -265,7 +265,7 @@ export function TimelineView() {
           <span>Lanes</span>
           <select className="input" value={group} onChange={(e) => {
             const g = e.target.value as 'kind' | 'place'
-            localStorage.setItem('orrery.timeline.group', g)
+            localStorage.setItem('polistar.timeline.group', g)
             setGroup(g)
           }}>
             <option value="kind">By kind</option>

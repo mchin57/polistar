@@ -1,4 +1,4 @@
-/** Starts Orrery. `--open` also opens it in the browser. */
+/** Starts Polistar. `--open` also opens it in the browser. */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,8 +7,8 @@ import { createServer } from './http.ts'
 import { WorldStore } from './store.ts'
 
 const root = path.join(import.meta.dirname, '..')
-const dataDir = path.resolve(process.env.ORRERY_DATA || path.join(root, 'data'))
-const port = Number(process.env.ORRERY_PORT || 5200)
+const dataDir = path.resolve(process.env.POLISTAR_DATA || path.join(root, 'data'))
+const port = Number(process.env.POLISTAR_PORT || 5200)
 const url = `http://localhost:${port}`
 
 function openApp(): void {
@@ -34,25 +34,25 @@ const serverFile = path.join(dataDir, 'server.json')
 
 server.on('error', async (err: NodeJS.ErrnoException) => {
   if (err.code !== 'EADDRINUSE') {
-    console.error(`Orrery could not start: ${err.message}`)
+    console.error(`Polistar could not start: ${err.message}`)
     process.exit(1)
   }
   try {
     const health = await (await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) })).json()
-    if (health.app === 'orrery') {
-      console.log(`Orrery is already running at ${url}`)
+    if (health.app === 'polistar') {
+      console.log(`Polistar is already running at ${url}`)
       if (process.argv.includes('--open')) openApp()
       process.exitCode = 0
       return
     }
-  } catch { /* whatever holds the port is not Orrery */ }
-  console.error(`Port ${port} is being used by another program. Close it, or set ORRERY_PORT to a different number.`)
+  } catch { /* whatever holds the port is not Polistar */ }
+  console.error(`Port ${port} is being used by another program. Close it, or set POLISTAR_PORT to a different number.`)
   process.exitCode = 1
 })
 
 server.listen(port, '127.0.0.1', () => {
   writeAtomic(serverFile, JSON.stringify({ port, pid: process.pid }))
-  console.log(`Orrery is running at ${url}\nWorlds are kept in ${dataDir}`)
+  console.log(`Polistar is running at ${url}\nWorlds are kept in ${dataDir}`)
   if (process.argv.includes('--open')) openApp()
 })
 

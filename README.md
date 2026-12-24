@@ -1,10 +1,10 @@
-# Orrery
+# Polistar
 
 An app for storyboarding a world. Everything in it, from a galaxy to a bar stool, has a **board** (cards, notes, pictures) and a **page** (a document), and can hold other things inside it.
 
 ## Start
 
-Double-click **Start Orrery.cmd**. The first start installs and builds, which needs [Node 24](https://nodejs.org) and a minute. It opens http://localhost:5200 in its own window. Keep the black window open while you work.
+Double-click **Start Polistar.cmd**. The first start installs and builds, which needs [Node 24](https://nodejs.org) and a minute. It opens http://localhost:5200 in its own window. Keep the black window open while you work.
 
 ## The basics
 
@@ -31,7 +31,7 @@ Double-click **Start Orrery.cmd**. The first start installs and builds, which ne
 
 ## Claude
 
-`.claude/skills/orrery` teaches Claude to work on your world through `cli/orrery.ts`. Claude sees what you have open and selected, so "add three moons to this planet" works. Its changes appear live and can be undone.
+`.claude/skills/polistar` teaches Claude to work on your world through `cli/polistar.ts`. Claude sees what you have open and selected, so "add three moons to this planet" works. Its changes appear live and can be undone.
 
 ## Your files
 

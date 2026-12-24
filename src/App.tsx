@@ -26,8 +26,8 @@ export function App() {
   const has = useStore((s) => !!s.world)
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    const last = localStorage.getItem('orrery.world')
-    void (last ? openWorld(last).catch(() => localStorage.removeItem('orrery.world')) : Promise.resolve()).then(() => setReady(true))
+    const last = localStorage.getItem('polistar.world')
+    void (last ? openWorld(last).catch(() => localStorage.removeItem('polistar.world')) : Promise.resolve()).then(() => setReady(true))
   }, [])
   if (!ready) return null
   return <>{has ? <Workspace /> : <WorldPicker />}<Toasts /></>
@@ -56,7 +56,7 @@ function Workspace() {
   const local = mode === 'board' || mode === 'document'
   const wrong = useMemo(() => runChecks(w).filter((f) => f.kind === 'contradiction' || f.kind === 'broken').length, [w])
 
-  useEffect(() => { document.title = `${local ? here.name : w.name} · Orrery` }, [here.name, w.name, local])
+  useEffect(() => { document.title = `${local ? here.name : w.name} · Polistar` }, [here.name, w.name, local])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); travel(e.key === 'ArrowLeft' ? 'back' : 'forward'); return }

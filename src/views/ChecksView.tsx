@@ -22,7 +22,7 @@ function readHidden(key: string): Set<string> {
 
 export function ChecksView() {
   const world = useWorld()
-  const key = `orrery.hidden.${world.id}`
+  const key = `polistar.hidden.${world.id}`
   const findings = useMemo(() => runChecks(world), [world])
   const [hidden, setHidden] = useState(() => readHidden(key))
   const [showHidden, setShowHidden] = useState(false)

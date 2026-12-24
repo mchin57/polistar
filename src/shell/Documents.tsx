@@ -46,7 +46,7 @@ export function Documents() {
   const w = useWorld()
   const openId = useStore((s) => (s.mode === 'document' ? s.openId : null))
   const docked = useStore((s) => s.docked)
-  const memory = `orrery.shut.${w.id}`
+  const memory = `polistar.shut.${w.id}`
   const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(memory) ?? '[]')) } catch { return new Set() } })
   const [drag, setDrag] = useState<string | null>(null)
   const [drop, setDrop] = useState<Drop>(null)
@@ -138,7 +138,7 @@ export function Documents() {
         tabIndex={0} className={`row doc-row${n.id === openId ? ' on' : n.id === docked ? ' beside' : ''}${n.folder ? ' folder' : ''}${drop?.id === n.id ? ' drop-' + drop.where : ''}`}
         style={{ paddingLeft: 4 + depth * 15 }} draggable={renaming !== n.id}
         title={n.folder ? undefined : `${KIND[n.kind]}. Right-click to jump to it on the map.`}
-        onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'copyMove'; ev.dataTransfer.setData(n.folder ? 'orrery/folder' : 'orrery/entity', n.id); setDrag(n.id) }}
+        onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'copyMove'; ev.dataTransfer.setData(n.folder ? 'polistar/folder' : 'polistar/entity', n.id); setDrag(n.id) }}
         onDragOver={(ev) => {
           if (!drag || drag === n.id) return
           const box = ev.currentTarget.getBoundingClientRect(), y = (ev.clientY - box.top) / box.height

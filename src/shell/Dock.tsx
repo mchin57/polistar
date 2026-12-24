@@ -6,7 +6,7 @@ import { openEntity, setState, useWorld } from '../store.ts'
 import { TypeIcon } from '../ui/parts.tsx'
 
 const MIN = 300, MAX = 760
-const stored = Number(localStorage.getItem('orrery.dock'))
+const stored = Number(localStorage.getItem('polistar.dock'))
 export const startWidth = stored >= MIN && stored <= MAX ? stored : 400
 
 export function Dock({ entityId, onWidth }: { entityId: string; onWidth: (w: number) => void }) {
@@ -14,7 +14,7 @@ export function Dock({ entityId, onWidth }: { entityId: string; onWidth: (w: num
   const [pulling, setPulling] = useState(false)
   const width = useRef(startWidth)
   if (!e) return null
-  const size = (v: number) => { width.current = Math.round(Math.max(MIN, Math.min(MAX, innerWidth - 560, v))); onWidth(width.current); localStorage.setItem('orrery.dock', String(width.current)) }
+  const size = (v: number) => { width.current = Math.round(Math.max(MIN, Math.min(MAX, innerWidth - 560, v))); onWidth(width.current); localStorage.setItem('polistar.dock', String(width.current)) }
   return (
     <section className="dock" aria-label={`Open beside: ${e.name}`}>
       <div className={'dock-pull' + (pulling ? ' on' : '')} role="separator" aria-orientation="vertical" aria-label="Width of the side window" tabIndex={0}

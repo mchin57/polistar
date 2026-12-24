@@ -19,7 +19,7 @@ import { backlinks, findEntity, search } from '../shared/text.ts'
 import type { Entity, HistoryEntry, ViewState, World, WorldInfo } from '../shared/types.ts'
 
 const root = path.join(import.meta.dirname, '..')
-const dataDir = path.resolve(process.env.ORRERY_DATA || path.join(root, 'data'))
+const dataDir = path.resolve(process.env.POLISTAR_DATA || path.join(root, 'data'))
 
 const HELP: Record<string, string> = {
   status: 'status  —  server address, open world, what the person is looking at and has selected',
@@ -130,9 +130,9 @@ async function health(port: number): Promise<{ dataDir: string } | null> {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) })
     const h = await res.json()
-    if (h.app !== 'orrery') return null
+    if (h.app !== 'polistar') return null
     // Told which data to use: a server holding other data is not ours.
-    if (process.env.ORRERY_DATA && path.resolve(h.dataDir).toLowerCase() !== dataDir.toLowerCase()) return null
+    if (process.env.POLISTAR_DATA && path.resolve(h.dataDir).toLowerCase() !== dataDir.toLowerCase()) return null
     return h
   } catch { return null }
 }
@@ -141,7 +141,7 @@ async function connect(): Promise<void> {
   if (base) return
   const ports: number[] = []
   try { ports.push(JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8')).port) } catch { /* not written */ }
-  const usual = Number(process.env.ORRERY_PORT || 5200)
+  const usual = Number(process.env.POLISTAR_PORT || 5200)
   if (!ports.includes(usual)) ports.push(usual)
   for (const port of ports) if (await health(port)) { base = `http://127.0.0.1:${port}`; return }
 
@@ -153,7 +153,7 @@ async function connect(): Promise<void> {
     await new Promise((r) => setTimeout(r, 150))
     if (await health(usual)) { base = `http://127.0.0.1:${usual}`; return }
   }
-  throw new Fail(`Orrery could not be started on port ${usual}. Run "node server/main.ts" in ${root} to see why.`)
+  throw new Fail(`Polistar could not be started on port ${usual}. Run "node server/main.ts" in ${root} to see why.`)
 }
 
 async function request(url: string, init?: RequestInit): Promise<Response> {
@@ -371,7 +371,7 @@ async function run(): Promise<void> {
     case 'help': {
       const one = args.rest[0]
       if (one && !Object.hasOwn(HELP, one)) throw new Fail(`There is no command "${one}".`)
-      out(one ? `${HELP[one]}\n\n${COMMON}` : `Orrery command line\n\n${Object.values(HELP).map((h) => '  ' + h).join('\n')}\n\n${COMMON}`)
+      out(one ? `${HELP[one]}\n\n${COMMON}` : `Polistar command line\n\n${Object.values(HELP).map((h) => '  ' + h).join('\n')}\n\n${COMMON}`)
       return
     }
     case 'status': {

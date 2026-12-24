@@ -38,7 +38,7 @@ export function WorldPicker() {
       <div className="picker-col">
         <header>
           <Orbit size={26} color="var(--accent)" aria-hidden />
-          <h1>Orrery</h1>
+          <h1>Polistar</h1>
           <p>A place to lay out a world: its places, powers, people and history.</p>
         </header>
 

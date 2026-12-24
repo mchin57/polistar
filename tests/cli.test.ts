@@ -17,7 +17,7 @@ const freePort = () => new Promise<number>((resolve) => {
 
 function cli(args: string[], input?: string): Promise<{ code: number; out: string; err: string }> {
   return new Promise((resolve) => {
-    const child = execFile(process.execPath, [path.join(root, 'cli', 'orrery.ts'), ...args], { env }, (error, out, err) =>
+    const child = execFile(process.execPath, [path.join(root, 'cli', 'polistar.ts'), ...args], { env }, (error, out, err) =>
       resolve({ code: error ? Number(error.code) : 0, out, err }))
     child.stdin!.end(input ?? '')
   })
@@ -31,7 +31,7 @@ async function ok(args: string[], input?: string): Promise<string> {
 
 beforeAll(async () => {
   dir = tmp()
-  env = { ...process.env, ORRERY_DATA: dir, ORRERY_PORT: String(await freePort()) }
+  env = { ...process.env, POLISTAR_DATA: dir, POLISTAR_PORT: String(await freePort()) }
 })
 afterAll(async () => {
   try { process.kill(JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8')).pid) } catch { /* already gone */ }
@@ -42,7 +42,7 @@ afterAll(async () => {
 describe('command line', () => {
   it('starts the server itself when it is not running', async () => {
     expect(await ok(['worlds'])).toContain('No worlds yet.')
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8')).port).toBe(Number(env.ORRERY_PORT))
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8')).port).toBe(Number(env.POLISTAR_PORT))
   }, 30000)
 
   it('says it is already running when started twice', async () => {

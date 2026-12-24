@@ -22,9 +22,9 @@ const MIME: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 }
 
-const NOT_BUILT = `<!doctype html><meta charset="utf-8"><title>Orrery</title>
+const NOT_BUILT = `<!doctype html><meta charset="utf-8"><title>Polistar</title>
 <body style="font-family:system-ui;background:#14121c;color:#e8e4f4;padding:3rem">
-<h1>The app has not been built yet</h1><p>Run <code>npm run build</code> in the Orrery folder, then reload this page.</p>`
+<h1>The app has not been built yet</h1><p>Run <code>npm run build</code> in the Polistar folder, then reload this page.</p>`
 
 function isLocalHost(host: string | undefined): boolean {
   const m = /^([^:]+)(:\d+)?$/.exec(host ?? '')
@@ -97,7 +97,7 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
     const [first, id, action, name] = parts
     const route = `${method} ${parts.length}`
 
-    if (first === 'health' && route === 'GET 1') return send(res, 200, { app: 'orrery', version: VERSION, dataDir: store.dataDir })
+    if (first === 'health' && route === 'GET 1') return send(res, 200, { app: 'polistar', version: VERSION, dataDir: store.dataDir })
     if (first === 'view' && parts.length === 1) {
       if (method === 'GET') return send(res, 200, view)
       if (method === 'PUT') {
@@ -179,7 +179,7 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
         return void res.end(zip)
       }
     }
-    throw new StoreError(404, 'There is no such address in the Orrery API.')
+    throw new StoreError(404, 'There is no such address in the Polistar API.')
   }
 
   function picture(res: http.ServerResponse, file: string): void {
@@ -208,10 +208,10 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
 
   return http.createServer((req, res) => {
     const handle = async () => {
-      if (!isLocalHost(req.headers.host)) throw new StoreError(403, 'Orrery only answers to localhost.')
+      if (!isLocalHost(req.headers.host)) throw new StoreError(403, 'Polistar only answers to localhost.')
       const origin = req.headers.origin
       if (req.method !== 'GET' && req.method !== 'HEAD' && origin !== undefined && !isLocalOrigin(origin)) {
-        throw new StoreError(403, 'Web pages from elsewhere cannot change Orrery.')
+        throw new StoreError(403, 'Web pages from elsewhere cannot change Polistar.')
       }
       let pathname: string
       let parts: string[]
@@ -228,7 +228,7 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
       if (err instanceof StoreError) return send(res, err.status, { error: err.message, ...err.extra })
       if (err instanceof OpError) return send(res, 422, { error: err.message })
       console.error(err)
-      send(res, 500, { error: `Something went wrong inside Orrery: ${err.message}` })
+      send(res, 500, { error: `Something went wrong inside Polistar: ${err.message}` })
     })
   })
 }

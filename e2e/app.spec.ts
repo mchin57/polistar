@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-const env = { ...process.env, ORRERY_DATA: process.env.ORRERY_E2E_DATA, ORRERY_PORT: '5298' }
-const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/orrery.ts', ...args, '--world', world], { env, encoding: 'utf8' })
+const env = { ...process.env, POLISTAR_DATA: process.env.POLISTAR_E2E_DATA, POLISTAR_PORT: '5298' }
+const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/polistar.ts', ...args, '--world', world], { env, encoding: 'utf8' })
 
 let n = 0
 async function fresh(page: Page): Promise<string> {

@@ -20,9 +20,9 @@ Researched December 2026. Vendor pages describe themselves kindly, and few publi
 - Maps linked to articles, tidy timelines, visible family trees (same review).
 - Boards you can arrange freely ([Obsidian forum](https://forum.obsidian.md/t/canvas-nested-canvas/49372)).
 
-## What users complain about or ask for, and what Orrery does
+## What users complain about or ask for, and what Polistar does
 
-| They say | Orrery |
+| They say | Polistar |
 |---|---|
 | Boards should nest, and show a small preview of what is inside ([Obsidian forum](https://forum.obsidian.md/t/canvas-nested-canvas/49372)) | Everything has a board. Double-click to go in. Cards show a miniature of what is inside. |
 | A place and its page should be one object, with sub-pages and manual order ([Obsidian forum](https://forum.obsidian.md/t/the-three-reasons-i-currently-dont-use-obsidian-for-creative-work/3791)) | One entity has a page, a board and children. Drag to reorder. |

@@ -230,7 +230,7 @@ function BoardInner({ boardId }: { boardId: string }) {
   const drop = (e: React.DragEvent) => {
     e.preventDefault()
     const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
-    const assetId = e.dataTransfer.getData('orrery/asset'), entId = e.dataTransfer.getData('orrery/entity')
+    const assetId = e.dataTransfer.getData('polistar/asset'), entId = e.dataTransfer.getData('polistar/entity')
     if (assetId) addAsset(assetId, boardId, p)
     else if (entId) {
       if (world.entities[entId]?.parentId === boardId || entId === boardId) { toast('That is already here.'); return }

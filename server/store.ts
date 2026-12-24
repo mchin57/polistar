@@ -428,7 +428,7 @@ export class WorldStore {
       if (err instanceof StoreError) throw err
       throw new StoreError(422, 'That file is not a readable zip.')
     }
-    if (!files['world.json']) throw new StoreError(422, 'This zip has no world.json, so it is not an Orrery export.')
+    if (!files['world.json']) throw new StoreError(422, 'This zip has no world.json, so it is not a Polistar export.')
     let raw: unknown
     try { raw = JSON.parse(strFromU8(files['world.json'])) } catch { throw new StoreError(422, 'world.json in this zip is damaged.') }
     const world = validateWorld(raw)
@@ -436,7 +436,7 @@ export class WorldStore {
     const assets = Object.entries(files).filter(([n]) => n.startsWith('assets/'))
     for (const [name, data] of assets) {
       const ext = imageType(data)
-      if (!ext || !name.endsWith(`.${ext}`) || data.length > MAX_ASSET) throw new StoreError(422, `${name} in this zip is not a picture Orrery accepts.`)
+      if (!ext || !name.endsWith(`.${ext}`) || data.length > MAX_ASSET) throw new StoreError(422, `${name} in this zip is not a picture Polistar accepts.`)
     }
     world.id = this.freeId(typeof world.id === 'string' && validId(world.id) ? world.id : slug(world.name))
     for (const [name, data] of assets) writeAtomic(path.join(this.dir(world.id), name), data)

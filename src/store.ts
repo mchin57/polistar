@@ -121,13 +121,13 @@ export async function openWorld(id: string): Promise<void> {
   events?.close()
   server = w
   pending = []
-  localStorage.setItem('orrery.world', id)
+  localStorage.setItem('polistar.world', id)
   setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null, editing: null, docked: null, naming: null })
   listen(id)
 }
 export function closeWorld(): void {
   events?.close(); events = null; server = null; pending = []
-  localStorage.removeItem('orrery.world')
+  localStorage.removeItem('polistar.world')
   setState({ world: null, selectedId: null, selectedItems: [], dialog: null, editing: null, docked: null, naming: null })
 }
 

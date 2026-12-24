@@ -63,7 +63,7 @@ export function Outline() {
           <div key={e.id} role="treeitem" aria-level={depth + 1} aria-expanded={n ? open.has(e.id) : undefined} aria-selected={e.id === openId} tabIndex={e.id === openId ? 0 : -1}
             className={`row${local && e.id === openId ? ' on' : ''}${drop?.id === e.id ? ' drop-' + drop.where : ''}`} style={{ paddingLeft: 4 + depth * 15 }}
             draggable={e.id !== w.rootId}
-            onDragStart={(ev) => { ev.dataTransfer.setData('orrery/entity', e.id); ev.dataTransfer.effectAllowed = 'copyMove'; setDrag(e.id) }}
+            onDragStart={(ev) => { ev.dataTransfer.setData('polistar/entity', e.id); ev.dataTransfer.effectAllowed = 'copyMove'; setDrag(e.id) }}
             onDragOver={(ev) => {
               if (!drag || drag === e.id) return
               ev.preventDefault()

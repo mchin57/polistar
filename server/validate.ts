@@ -3,7 +3,7 @@ import { ENTITY_TYPES } from '../shared/entityTypes.ts'
 import type { World } from '../shared/types.ts'
 import { ASSET, ID, StoreError } from './files.ts'
 
-const fail = (why: string): never => { throw new StoreError(422, `This is not a valid Orrery world: ${why}.`) }
+const fail = (why: string): never => { throw new StoreError(422, `This is not a valid Polistar world: ${why}.`) }
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
