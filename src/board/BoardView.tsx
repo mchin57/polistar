@@ -17,6 +17,7 @@ import type { LineEdge } from './edges.tsx'
 import { nodeTypes } from './nodes.tsx'
 import type { ItemNode } from './nodes.tsx'
 import { starTile } from './stars.ts'
+import { placeMine } from '../shell/mine.ts'
 import './board.css'
 
 const edgeTypes = { line: LineEdgeView }
@@ -357,6 +358,7 @@ function BoardInner({ boardId }: { boardId: string }) {
 
 /** Puts a library asset (and everything in it) on a board and selects it. */
 export function addAsset(assetId: string, boardId: string, p?: { x: number; y: number }): void {
+  if (assetId.startsWith('my-')) { void placeMine(assetId, boardId, p); return }
   const asset = LIBRARY.find((a) => a.id === assetId)
   if (!asset) return
   const size = DEFAULT_SIZE[asset.node.view ?? entityType(asset.node.type).view]

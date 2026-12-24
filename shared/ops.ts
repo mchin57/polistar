@@ -8,7 +8,7 @@
  */
 import { entityType, defaultArt } from './entityTypes.ts'
 import { DEFAULT_SIZE, findSpot } from './layout.ts'
-import { onShelfUnder, shelfSiblings } from './shelf.ts'
+import { onShelfUnder, shelfParent, shelfSiblings } from './shelf.ts'
 import type {
   Art, Board, BoardBackground, BoardItem, BoardLink, Calendar, Entity, EntityView, Folder, Relation, Status, World,
 } from './types.ts'
@@ -256,7 +256,10 @@ function folder(w: World, id: string): Folder {
 function lineUp(w: World, parentId: string | null, ids: string[]): void {
   ids.forEach((id, n) => {
     const f = w.folders[id]
-    if (f) { f.parentId = parentId; f.order = n + 1 } else w.entities[id].shelf = { parentId, order: n + 1 }
+    if (f) { f.parentId = parentId; f.order = n + 1; return }
+    // A subchapter whose chapter is in the trash still belongs to it, for when it comes back.
+    const e = w.entities[id]
+    e.shelf = { parentId: e.shelf && shelfParent(w, e) === parentId ? e.shelf.parentId : parentId, order: n + 1 }
   })
 }
 
@@ -533,6 +536,7 @@ function applyOne(w: World, o: Op, at: string): void {
       const at = o.before ? order.indexOf(o.before) : order.length
       if (at < 0) throw new OpError(`"${o.before}" is not in that place, so nothing can go before it.`)
       order.splice(at, 0, o.id)
+      if (!isFolder) w.entities[o.id].shelf = { parentId: o.parentId, order: 0 }
       lineUp(w, o.parentId, order)
       return
     }

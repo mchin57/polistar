@@ -18,6 +18,7 @@ Run commands with the CLI, `cli/orrery.ts` in the app's folder, which is three f
 - Everything is an **entity** in one tree: a galaxy holds systems, a system holds planets, a planet holds cities. Any type can go in any other.
 - An entity has a name, type, summary (shown on its card), status (`idea`, `draft`, `canon`), fields, tags, optional start and end years, a **document** (Markdown) and a **board**.
 - An entity's children are the cards on its board. Boards also hold sticky notes, labels, frames and pictures.
+- **Books** put documents in reading order: book, section, chapter, subchapter. This is separate from the tree, so a chapter can live on a planet's board and still be chapter three of a book. In a book a document is a chapter; under another document it is a subchapter.
 - **Connections** link two entities ("allied", "rules", "based"…) and are drawn wherever both appear.
 
 ## Start by looking
@@ -38,6 +39,12 @@ An entity can be given as an id, a name, or a path such as `"Tessaly/Kessra"`. I
     note "Kessra" "Who built the canals?" --color coral
     relate "Kessra" vassal "Verrin Compact"
     move, delete, restore, unrelate, undo, redo, history
+    books                                             all documents in reading order, with ids
+    new-book "Ashfall"                                also new-section "Part one" --under "Ashfall"
+    add chapter "Landfall" --in "Kessra" --under "Ashfall" --doc-file draft.md
+    place "Landfall" --under "Part one" --before "Dust"      reading order; --loose takes it out of the book
+    save-asset "Kessra"                               keep a copy in My assets, for use in any world
+    picture-asset ship.png --name "Gull" --type ship  an asset from the user's own picture
     goto "Kessra"                                     moves the user's screen there
 
 `types` lists types with their fields, and connection kinds. Use those field keys where they fit; any other key becomes a custom field.
@@ -63,6 +70,8 @@ Write it to a file and run `apply <file>`, or pipe it to `apply -`. If any op is
 - **Read before you write.** Check `show` for the thing and its neighbours so new facts fit. After a larger change run `check`, which finds contradictions and broken links, and fix the ones you caused.
 - **Do not overwrite writing.** Prefer `doc --append`. Before `--set`, read the document in the same sitting and keep what the user wrote. If the command says the page changed, read it again.
 - **Link names** in documents: `[Kessra](world:<id>)`, or `(world:$ref)` inside an `apply`. Links feed "Mentioned in".
+- **Formatting** in documents is Markdown, plus `<u>underline</u>` and `<span style="font-family: Georgia; font-size: 14pt">…</span>`. Keep the user's spans when you edit; do not add your own unless asked.
+- **The user's prose is theirs.** Write or rewrite chapter text only when asked, and add to the end instead of replacing.
 - **Leave positions out** unless layout matters: new cards find a free spot. Sizes for laying out by hand: token 128×152, card 240×232, page 340×400, note 190×150, with gaps of 30 or more.
 - `delete` only moves to the trash. `undo` undoes the newest change by anyone, so check `history` before using it.
 - Give `apply` a short past-tense label. The user sees it.

@@ -14,6 +14,11 @@ Double-click **Start Orrery.cmd**. The first start installs and builds, which ne
 | Use a ready-made planet, empire, ship… | Open **Library** on the left, then click it or drag it in |
 | Go inside something | Double-click it. The path at the top leads back out. |
 | Write about it | Hover and click the page icon, or switch to **Page**. `@` links something, `/` adds headings and lists. |
+| Write a chapter | Open **Documents** on the left. **New book**, then the `+` beside it for sections, chapters and subchapters. Drag to reorder. |
+| See where a document is on the map | Right-click it in **Documents** |
+| Link a word to a place | Highlight it, click **Link**, pick the place. Clicking the link goes there and keeps the document open at the side. |
+| Return to where you were | The arrows at the top left, or `Alt+Left` and `Alt+Right`. This never changes your work. |
+| Add your own assets | Select something and click **Save to Library**, or open **Library** and click **Add my own pictures**. They work in every world. |
 | Connect two things | Drag from one of the dots on a card's edge to another card |
 | Show the same thing in two places | Drag it from the outline onto the board. It becomes a shortcut. |
 | Use your own map | The mountain button, then "Upload a map or picture" |
@@ -30,7 +35,7 @@ Double-click **Start Orrery.cmd**. The first start installs and builds, which ne
 
 ## Your files
 
-Worlds live in `data/worlds`, with documents as Markdown and hourly backups. Nothing is sent anywhere. **Settings → Export** makes a zip that also contains readable Markdown pages. Copy the `data` folder to back everything up. Git ignores it.
+Worlds live in `data/worlds`, with documents as Markdown and hourly backups. Nothing is sent anywhere. **Settings → Export** makes a zip that also contains readable Markdown pages, and each book as one file. Your own assets live in `data/library`. Copy the `data` folder to back everything up. Git ignores it.
 
 ## For developers
 

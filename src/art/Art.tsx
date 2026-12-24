@@ -53,11 +53,11 @@ export const ArtPicture = memo(function ArtPicture({ art }: { art: Art }) {
 }, (a, b) => keyOf(a.art) === keyOf(b.art))
 
 /** An entity's picture: the uploaded one, else the drawn one, else its type icon. */
-export function ArtView({ entity, size, worldId }: { entity: Pick<Entity, 'type' | 'name' | 'art' | 'image'>; size: number; worldId?: string }) {
+export function ArtView({ entity, size, worldId, src }: { entity: Pick<Entity, 'type' | 'name' | 'art' | 'image'>; size: number; worldId?: string; /** Where the uploaded picture is, when not in a world. */ src?: string }) {
   const box = { width: size, height: size, flex: 'none' as const, display: 'grid', placeItems: 'center' }
   if (entity.image) {
     const w = worldId ?? getState().world?.id ?? ''
-    return <span style={box}><img src={assetUrl(w, entity.image)} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: Math.min(8, size / 8) }} /></span>
+    return <span style={box}><img src={src ?? assetUrl(w, entity.image)} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: Math.min(8, size / 8) }} /></span>
   }
   if (entity.art) return <span style={box}><ArtPicture art={entity.art} /></span>
   return <span style={box}><TypeIcon type={entity.type} size={size * 0.55} /></span>

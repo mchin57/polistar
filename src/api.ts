@@ -1,5 +1,6 @@
 import type { HistoryEntry, ViewState, World, WorldInfo, Actor } from '../shared/types.ts'
 import type { Op } from '../shared/ops.ts'
+import type { MyAsset } from '../shared/piece.ts'
 
 export class ApiError extends Error {
   status: number
@@ -27,7 +28,14 @@ export const api = {
   history: (id: string) => call<HistoryEntry[]>(`/worlds/${id}/history`),
   setView: (v: Omit<ViewState, 'at'>) => call<unknown>('/view', json('PUT', v)),
   upload: (id: string, file: Blob) => call<{ name: string }>(`/worlds/${id}/assets`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file }),
+  mine: () => call<MyAsset[]>('/library'),
+  saveMine: (id: string, entityId: string) => call<MyAsset>(`/worlds/${id}/save-asset`, json('POST', { entityId })),
+  updateMine: (id: string, patch: { name?: string; removed?: boolean }) => call<MyAsset>(`/library/${id}`, json('POST', patch)),
+  pictureAsset: (file: Blob, name: string, type: string) =>
+    call<MyAsset>(`/library?${new URLSearchParams({ name, type })}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file }),
+  lend: (worldId: string, assetId: string) => call<MyAsset>(`/worlds/${worldId}/lend`, json('POST', { assetId })),
   importWorld: (file: Blob) => call<WorldInfo>('/import', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file }),
 }
+export const myPictureUrl = (name: string) => `/api/library/pictures/${name}`
 export const assetUrl = (worldId: string, name: string) => `/api/worlds/${worldId}/assets/${name}`
 export const exportUrl = (worldId: string) => `/api/worlds/${worldId}/export`

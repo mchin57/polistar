@@ -12,7 +12,7 @@ import { applyOps, blankWorld, isTrashed, OpError, prepareOps } from '../shared/
 import type { LooseOp, Op } from '../shared/ops.ts'
 import type { Actor, HistoryEntry, World, WorldInfo } from '../shared/types.ts'
 import { ASSET, imageType, MAX_ASSET, readJson, retry, slug, StoreError, validId, writeAtomic } from './files.ts'
-import { pages } from './pages.ts'
+import { books, pages } from './pages.ts'
 import { validateWorld } from './validate.ts'
 
 export { StoreError } from './files.ts'
@@ -27,6 +27,14 @@ const BACKUPS_MAX = 20
 const HOUR = 60 * 60 * 1000
 const UNZIPPED_MAX = 500 * 1024 * 1024
 const ENTRIES_MAX = 20000
+
+/** The name a picture is kept under; the same picture always gets the same one. */
+export function hashName(data: Uint8Array): string {
+  if (data.length > MAX_ASSET) throw new StoreError(413, 'That picture is larger than 25 MB.')
+  const ext = imageType(data)
+  if (!ext) throw new StoreError(415, 'Only PNG, JPG, WEBP and GIF pictures can be used.')
+  return `${createHash('sha256').update(data).digest('hex').slice(0, 24)}.${ext}`
+}
 
 export interface Change {
   rev: number
@@ -54,7 +62,8 @@ interface Stored extends HistoryEntry {
   typing?: { id: string; since: string }
 }
 
-const paths = (list: Patch[]) => list.map((p) => p.path.join('/')).sort().join('|')
+// The time of change is left out: two changes in the same millisecond do not differ in it.
+const paths = (list: Patch[]) => list.filter((p) => p.path.at(-1) !== 'updatedAt').map((p) => p.path.join('/')).sort().join('|')
 /** Typing goes on in the same undo step until a pause of 2 minutes, or for 10 minutes at most. */
 function sameTyping(last: Stored | undefined, id: string, actor: Actor, at: string, patches: Patch[]): boolean {
   return !!last?.typing && !last.undone && last.actor === actor && last.typing.id === id
@@ -211,7 +220,7 @@ export class WorldStore {
     const ids: Record<string, string> = {}
     req.ops.forEach((raw, n) => {
       const o = prepared[n]
-      const made = o.op === 'item.create' ? o.item.id : o.op === 'entity.create' || o.op === 'relation.create' || o.op === 'link.create' ? o.id : undefined
+      const made = o.op === 'item.create' ? o.item.id : o.op === 'entity.create' || o.op === 'relation.create' || o.op === 'link.create' || o.op === 'folder.create' ? o.id : undefined
       if (!made) return
       ids[String(n)] = made
       if (raw.ref) ids[raw.ref] = made
@@ -272,6 +281,8 @@ export class WorldStore {
     }
     l.world = applyPatches(moved, extra)
     entry.undone = kind === 'undo'
+    // More typing after this starts a step of its own.
+    delete entry.typing
     this.touch(id, l, new Date().toISOString())
     const patches = [...(kind === 'undo' ? entry.inverse : entry.patches), ...extra]
     return { rev, label: entry.label, change: { rev, patches, actor, label: `${kind === 'undo' ? 'Undid' : 'Redid'}: ${entry.label}` } }
@@ -372,10 +383,7 @@ export class WorldStore {
 
   saveAsset(id: string, data: Uint8Array): { name: string } {
     this.load(id)
-    if (data.length > MAX_ASSET) throw new StoreError(413, 'That picture is larger than 25 MB.')
-    const ext = imageType(data)
-    if (!ext) throw new StoreError(415, 'Only PNG, JPG, WEBP and GIF pictures can be used.')
-    const name = `${createHash('sha256').update(data).digest('hex').slice(0, 24)}.${ext}`
+    const name = hashName(data)
     const file = path.join(this.dir(id), 'assets', name)
     if (!fs.existsSync(file)) writeAtomic(file, data)
     return { name }
@@ -396,6 +404,7 @@ export class WorldStore {
       for (const f of fs.readdirSync(assets)) if (ASSET.test(f)) files[`assets/${f}`] = fs.readFileSync(path.join(assets, f))
     }
     for (const [file, md] of pages(w)) files[`pages/${file}`] = strToU8(md)
+    for (const [file, md] of books(w)) files[`books/${file}`] = strToU8(md)
     return zipSync(files)
   }
 

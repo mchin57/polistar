@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Clock, FileText, LayoutDashboard, ListChecks, PanelRight, Redo2, Search, Settings, Share2, Trash2, Undo2, X, CalendarRange } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock, FileText, LayoutDashboard, LayoutGrid, ListChecks, PanelRight, Redo2, Search, Settings, Share2, Trash2, Undo2, X, CalendarRange } from 'lucide-react'
 import { runChecks } from '../shared/checks.ts'
 import { pathOf } from '../shared/ops.ts'
 import { BoardView } from './board/BoardView.tsx'
@@ -10,9 +10,11 @@ import { TrashDialog } from './dialogs/TrashDialog.tsx'
 import { WorldPicker } from './dialogs/WorldPicker.tsx'
 import { DocumentView } from './doc/DocumentView.tsx'
 import { Inspector } from './inspector/Inspector.tsx'
+import { Dock, startWidth } from './shell/Dock.tsx'
+import { Documents } from './shell/Documents.tsx'
 import { Library } from './shell/Library.tsx'
 import { Outline } from './shell/Outline.tsx'
-import { closeWorld, dismissToast, getState, openEntity, openWorld, redo, select, setState, undo, useStore, useWorld } from './store.ts'
+import { closeWorld, dismissToast, getState, openEntity, openWorld, redo, select, setState, travel, undo, useStore, useWorld } from './store.ts'
 import type { Mode } from './store.ts'
 import { TypeIcon } from './ui/parts.tsx'
 import { ChecksView } from './views/ChecksView.tsx'
@@ -45,7 +47,11 @@ function Workspace() {
   const dialog = useStore((s) => s.dialog)
   const saving = useStore((s) => s.saving)
   const offline = useStore((s) => s.offline)
-  const [side, setSide] = useState<'outline' | 'library'>('outline')
+  const [side, setSide] = useState<'outline' | 'documents' | 'library'>('outline')
+  const docked = useStore((s) => s.docked)
+  const canBack = useStore((s) => s.canBack)
+  const canForward = useStore((s) => s.canForward)
+  const [dockWidth, setDockWidth] = useState(startWidth)
   const here = w.entities[openId]
   const local = mode === 'board' || mode === 'document'
   const wrong = useMemo(() => runChecks(w).filter((f) => f.kind === 'contradiction' || f.kind === 'broken').length, [w])
@@ -53,6 +59,7 @@ function Workspace() {
   useEffect(() => { document.title = `${local ? here.name : w.name} · Orrery` }, [here.name, w.name, local])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); travel(e.key === 'ArrowLeft' ? 'back' : 'forward'); return }
       if (!(e.ctrlKey || e.metaKey)) {
         if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, [contenteditable="true"], dialog') && !getState().dialog) setState({ selectedId: null, selectedItems: [] })
         return
@@ -64,16 +71,20 @@ function Workspace() {
       else if (k === 'z') { e.preventDefault(); void (e.shiftKey ? redo() : undo()) }
       else if (k === 'y') { e.preventDefault(); void redo() }
     }
+    // The side buttons of a mouse.
+    const mouse = (e: MouseEvent) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.type === 'mouseup') travel(e.button === 3 ? 'back' : 'forward') } }
     document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
+    document.addEventListener('mousedown', mouse)
+    document.addEventListener('mouseup', mouse)
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', mouse); document.removeEventListener('mouseup', mouse) }
   }, [])
 
   const path = pathOf(w, openId)
   return (
-    <div className={'app' + (selectedId ? ' with-inspector' : '')}>
+    <div className={'app' + (docked ? ' with-dock' : selectedId ? ' with-inspector' : '')} style={docked ? { ['--dock' as string]: `${dockWidth}px` } : undefined}>
       <nav className="side" aria-label="World">
         <div className="side-top">
-          <button type="button" className="icon-btn" title="All worlds" aria-label="All worlds" onClick={closeWorld}><ArrowLeft size={17} /></button>
+          <button type="button" className="icon-btn" title="All worlds" aria-label="All worlds" onClick={closeWorld}><LayoutGrid size={17} /></button>
           <button type="button" className="world-name" onClick={() => openEntity(w.rootId, 'board')}>{w.name}</button>
           <button type="button" className="icon-btn" title="Settings" aria-label="Settings" onClick={() => setState({ dialog: 'settings' })}><Settings size={17} /></button>
         </div>
@@ -86,9 +97,10 @@ function Workspace() {
         </div>
         <div className="side-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={side === 'outline'} onClick={() => setSide('outline')}>Outline</button>
+          <button type="button" role="tab" aria-selected={side === 'documents'} onClick={() => setSide('documents')}>Documents</button>
           <button type="button" role="tab" aria-selected={side === 'library'} onClick={() => setSide('library')}>Library</button>
         </div>
-        {side === 'outline' ? <Outline /> : <Library />}
+        {side === 'outline' ? <Outline /> : side === 'documents' ? <Documents /> : <Library />}
         <div className="side-foot">
           <button type="button" className="btn quiet" onClick={() => setState({ dialog: 'trash' })}><Trash2 size={15} /> Trash</button>
           <span className={'save' + (offline ? ' bad' : '')} role="status">{offline ? 'Not connected' : saving ? 'Saving…' : 'Saved'}</span>
@@ -96,6 +108,10 @@ function Workspace() {
       </nav>
 
       <header className="top">
+        <div className="steps">
+          <button type="button" className="icon-btn" title="Back to where you were (Alt+Left)" aria-label="Back" disabled={!canBack} onClick={() => travel('back')}><ArrowLeft size={17} /></button>
+          <button type="button" className="icon-btn" title="Forward (Alt+Right)" aria-label="Forward" disabled={!canForward} onClick={() => travel('forward')}><ArrowRight size={17} /></button>
+        </div>
         <ol className="crumbs" aria-label="Where you are">
           {local ? path.map((e, i) => (
             <li key={e.id}>{i < path.length - 1
@@ -126,12 +142,15 @@ function Workspace() {
         {mode === 'checks' && <ChecksView />}
       </main>
 
+      {(docked || (selectedId && w.entities[selectedId])) && <div className="right">
+      {docked && <Dock key={docked} entityId={docked} onWidth={setDockWidth} />}
       {selectedId && w.entities[selectedId] && (
         <aside className="inspect" aria-label="Details">
           <button type="button" className="icon-btn inspect-close" aria-label="Close details" onClick={() => select(null)}><X size={16} /></button>
           <Inspector entityId={selectedId} />
         </aside>
       )}
+      </div>}
 
       {dialog === 'search' && <SearchDialog />}
       {dialog === 'history' && <HistoryDialog />}

@@ -9,9 +9,11 @@ A local app for storyboarding a world. One person uses it in the browser, and Cl
 3. **Plain files.** Documents are Markdown files on disk. No account, no network.
 4. **Suggest, never demand.** Types offer fields and questions. All of them can stay empty.
 
+5. **Reading order is not place.** `World.folders` holds books and sections; `Entity.shelf` puts a document in one, or under another document (a subchapter). The tree says where something is on the map, the shelf when it is read. Changed by `folder.*` and `shelf.place`; read through `shared/shelf.ts`.
+
 ## Layout of the code
 
-- `shared/` pure logic, no DOM and no Node APIs: `types.ts`, `ops.ts`, `layout.ts`, `entityTypes.ts`, `library/`, `checks.ts`, `text.ts`
+- `shared/` pure logic, no DOM and no Node APIs: `types.ts`, `ops.ts`, `layout.ts`, `entityTypes.ts`, `library/`, `checks.ts`, `text.ts`, `shelf.ts` (books), `piece.ts` (My assets: copying a thing out of one world and into another)
 - `server/` Node 24 runs the TypeScript directly (type stripping: no enums, no parameter properties, imports need `.ts`; type-only imports need `import type`). No web framework.
 - `cli/orrery.ts` what Claude's skill calls
 - `src/` React app (Vite). `src/art/` draws the procedural pictures.
@@ -25,6 +27,7 @@ A local app for storyboarding a world. One person uses it in the browser, and Cl
     data/worlds/<world-id>/assets/<name>.png|jpg|webp|gif
     data/worlds/<world-id>/history.json   last 200 change sets with inverse patches
     data/worlds/<world-id>/backups/       up to 20 hourly copies of world.json + docs, as .zip
+    data/library/<my-id>.json             My assets, shared by all worlds; pictures in data/library/pictures
     data/trash/                           deleted worlds
     data/view.json                        what the person is looking at
     data/server.json                      { port, pid }
@@ -50,11 +53,19 @@ All errors: `{ "error": "sentence a person can read" }` with a 4xx/5xx status. O
 | `GET /api/view`, `PUT /api/view` | `ViewState` |
 | `POST /api/worlds/:id/assets` | raw image body, `Content-Type: image/…` → `{ name }` (hash-based name; max 25 MB; png, jpg, webp, gif only, checked by magic bytes) |
 | `GET /api/worlds/:id/assets/:name` | the file, cached forever |
-| `GET /api/worlds/:id/export` | `.zip`: `world.json`, `assets/`, and `pages/` with the tree as readable Markdown folders |
+| `GET /api/worlds/:id/export` | `.zip`: `world.json`, `assets/`, `pages/` with the tree as readable Markdown folders, and `books/` with each book as one file |
+| `GET /api/library` | My assets, newest first |
+| `POST /api/library?name=&type=` | raw image body → an asset made from that picture |
+| `POST /api/library/:id` | `{ name?, removed? }`; removing only hides it, so it can be undone |
+| `GET /api/library/pictures/:name` | a picture of one of My assets |
+| `POST /api/worlds/:id/save-asset` | `{ entityId, name? }` saves it, with everything inside, to My assets |
+| `POST /api/worlds/:id/lend` | `{ assetId }` copies its pictures into the world and returns the asset; `pieceOps` then makes the ops that add it |
 | `POST /api/import` | that `.zip` → `WorldInfo` (new id if taken) |
 
 Everything else is served from `dist/`, with `index.html` as the fallback.
 
 Safety: listens on 127.0.0.1 only. Refuses requests whose `Host` is not localhost/127.0.0.1, and writes whose `Origin` is present and not local, so web pages cannot reach it. World ids and asset names are checked against a strict pattern before touching the disk.
 
-The server applies ops with immer's `produceWithPatches`, stores patches and inverse patches in history, bumps `rev` by one per change set (undo and redo also bump it) and broadcasts the patches.
+The server applies ops with immer's `produceWithPatches`, stores patches and inverse patches in history, bumps `rev` by one per change set (undo and redo also bump it) and broadcasts the patches. Continuous typing by one person in one document is kept as one history entry (pauses under 2 minutes, 10 minutes at most).
+
+Font and size are stored in the Markdown as `<span style="font-family: …; font-size: …pt">`, underline as `<u>`.

@@ -5,17 +5,24 @@ import { defaultArt } from '../../shared/entityTypes.ts'
 import { ArtView } from '../art/Art.tsx'
 import { addAsset } from '../board/BoardView.tsx'
 import { getState, openEntity } from '../store.ts'
+import { topOf } from '../../shared/piece.ts'
+import { MyAssets } from './MyAssets.tsx'
+import { useMine } from './mine.ts'
 
 const text = (a: Asset) => [a.node.name, a.category, a.node.summary, ...(a.node.tags ?? [])].join(' ').toLowerCase()
 
 export function Library() {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
+  const mine = useMine()
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const ours = mine.filter((a) => { const e = topOf(a), t = [a.name, e.type, e.summary, ...e.tags].join(' ').toLowerCase(); return words.every((x) => t.includes(x)) })
+  const showMine = (!cat || cat === 'mine') && (!words.length || ours.length > 0)
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return CATEGORIES.filter((c) => !cat || c === cat).map((c) => ({ c, list: LIBRARY.filter((a) => a.category === c && words.every((x) => text(a).includes(x))) })).filter((g) => g.list.length)
   }, [q, cat])
-  const use = (a: Asset) => {
+  const use = (a: { id: string }) => {
     if (getState().mode !== 'board') openEntity(getState().openId, 'board')
     addAsset(a.id, getState().openId)
   }
@@ -25,10 +32,12 @@ export function Library() {
         <input className="input" type="search" placeholder="Search the library" aria-label="Search the library" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">All categories</option>
+          <option value="mine">My assets</option>
           {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
         </select>
       </div>
       <div className="library-list">
+        {showMine && <MyAssets list={ours} searching={words.length > 0} use={use} />}
         {groups.map((g) => (
           <section key={g.c}>
             <h3>{g.c}</h3>
@@ -47,7 +56,7 @@ export function Library() {
             </div>
           </section>
         ))}
-        {!groups.length && <p className="muted" style={{ padding: 16 }}>Nothing in the library matches that.</p>}
+        {!groups.length && !showMine && <p className="muted" style={{ padding: 16 }}>Nothing in the library matches that.</p>}
       </div>
     </div>
   )

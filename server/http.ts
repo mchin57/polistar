@@ -5,6 +5,7 @@ import path from 'node:path'
 import { OpError } from '../shared/ops.ts'
 import type { Actor, ViewState } from '../shared/types.ts'
 import { MAX_ASSET, readJson, StoreError, validId, writeAtomic } from './files.ts'
+import { MyLibrary } from './library.ts'
 import type { Change, WorldStore } from './store.ts'
 
 const JSON_MAX = 20 * 1024 * 1024
@@ -73,6 +74,7 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
   let view: ViewState = { worldId: null, entityId: null, mode: 'board', selection: [], at: new Date(0).toISOString() }
   try { view = { ...view, ...(readJson(viewFile) as ViewState) } } catch { /* nothing seen yet */ }
 
+  const mine = new MyLibrary(store)
   const emit = (worldId: string, event: 'change' | 'goto', data: unknown) => {
     const text = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
     for (const res of listeners.get(worldId) ?? []) res.write(text)
@@ -113,6 +115,16 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
       }
     }
     if (first === 'import' && route === 'POST 1') return send(res, 200, store.import(await body(req, ZIP_MAX)))
+    if (first === 'library') {
+      if (route === 'GET 1') return send(res, 200, mine.list())
+      if (route === 'POST 1') {
+        if (!String(req.headers['content-type']).startsWith('image/')) throw new StoreError(415, 'Send the picture itself, with an image Content-Type.')
+        const q = new URL(req.url ?? '/', 'http://localhost').searchParams
+        return send(res, 200, mine.fromPicture(await body(req, MAX_ASSET), q.get('name'), q.get('type')))
+      }
+      if (route === 'POST 2') return send(res, 200, mine.update(id, await json(req)))
+      if (route === 'GET 3' && id === 'pictures') return picture(res, mine.picturePath(action))
+    }
     if (first === 'worlds') {
       if (route === 'GET 1') return send(res, 200, store.list())
       if (route === 'POST 1') {
@@ -155,11 +167,12 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
         if (!String(req.headers['content-type']).startsWith('image/')) throw new StoreError(415, 'Send the picture itself, with an image Content-Type.')
         return send(res, 200, store.saveAsset(id, await body(req, MAX_ASSET)))
       }
-      if (route === 'GET 4' && action === 'assets') {
-        const file = store.assetPath(id, name)
-        res.writeHead(200, { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
-        return void res.end(fs.readFileSync(file))
+      if (route === 'GET 4' && action === 'assets') return picture(res, store.assetPath(id, name))
+      if (route === 'POST 3' && action === 'save-asset') {
+        const b = await json(req)
+        return send(res, 200, mine.save(id, b.entityId, b.name))
       }
+      if (route === 'POST 3' && action === 'lend') return send(res, 200, mine.lend(String((await json(req)).assetId), id))
       if (route === 'GET 3' && action === 'export') {
         const zip = store.export(id)
         res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${id}.zip"`, 'Cache-Control': 'no-store' })
@@ -167,6 +180,12 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
       }
     }
     throw new StoreError(404, 'There is no such address in the Orrery API.')
+  }
+
+  function picture(res: http.ServerResponse, file: string): void {
+    if (!fs.existsSync(file)) throw new StoreError(404, 'There is no such picture.')
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
+    res.end(fs.readFileSync(file))
   }
 
   function serveApp(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {

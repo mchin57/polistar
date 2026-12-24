@@ -5,7 +5,7 @@ import type { ItemKind } from '../../shared/types.ts'
 import { TypeIcon, useDismiss } from '../ui/parts.tsx'
 
 /** Keeps a popup inside the window. */
-function usePlaced(x: number, y: number) {
+export function usePlaced(x: number, y: number) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
   useEffect(() => {

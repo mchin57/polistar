@@ -9,6 +9,10 @@ import { runChecks, yearText } from '../shared/checks.ts'
 import { ENTITY_TYPES, entityType, RELATION_KINDS, relationKind } from '../shared/entityTypes.ts'
 import { assetOps, countNodes, LIBRARY } from '../shared/library/index.ts'
 import type { AssetNode } from '../shared/library/types.ts'
+import { pieceOps, sizeOf, topOf } from '../shared/piece.ts'
+import type { MyAsset } from '../shared/piece.ts'
+import { shelfPath, shelfTree } from '../shared/shelf.ts'
+import type { ShelfNode } from '../shared/shelf.ts'
 import { childrenOf, homeItem, isTrashed, pathOf, subtreeIds } from '../shared/ops.ts'
 import type { LooseOp } from '../shared/ops.ts'
 import { backlinks, findEntity, search } from '../shared/text.ts'
@@ -25,9 +29,18 @@ const HELP: Record<string, string> = {
   show: 'show <entity>  —  fields, path, children, connections, board items, backlinks, document',
   search: 'search <words>',
   types: 'types [key]  —  entity types, their fields, and connection kinds',
-  library: 'library [query]  —  ready-made assets',
+  library: 'library [query]  —  ready-made assets; the user\'s own come first and start with "my-"',
   'library-show': 'library-show <asset-id>',
-  add: 'add <type> <name> [--in entity] [--summary s] [--status idea|draft|canon] [--field key=value ...] [--tag t ...]\n    [--start n] [--end n] [--doc text | --doc-file path] [--x n --y n] [--view card|token|page]\n    Without --in it goes at the top level of the world.',
+  add: 'add <type> <name> [--in entity] [--summary s] [--status idea|draft|canon] [--field key=value ...] [--tag t ...]\n    [--start n] [--end n] [--doc text | --doc-file path] [--x n --y n] [--view card|token|page]\n    [--under book, section or document]  puts it in reading order there; use with type chapter.\n    Without --in it goes at the top level of the world.',
+  'save-asset': 'save-asset <entity> [--name n]  —  copy a thing, with everything inside it, to My assets for use in any world',
+  'picture-asset': 'picture-asset <image file> [--name n] [--type planet]  —  make one of My assets from a picture alone',
+  'remove-asset': 'remove-asset <my-asset-id>',
+  books: 'books  —  every document in reading order: books, sections, chapters, subchapters',
+  'new-book': 'new-book <name>',
+  'new-section': 'new-section <name> --under <book or section>',
+  place: 'place <document, book or section> (--under <book, section or document> | --loose) [--before <one already there>]\n    Changes reading order only. Under a book it is a chapter, under a document a subchapter. "move" changes its place on the map.',
+  'rename-book': 'rename-book <book or section> <new name>',
+  'remove-book': 'remove-book <book or section>  —  its documents are kept',
   use: 'use <asset-id> [--in entity] [--name n] [--x n --y n]  —  put a library asset into the world',
   set: 'set <entity> [--name n] [--type t] [same options as add]\n    --field key=   removes a field. --tag replaces all tags (--tag "" clears). --start "" or --end "" removes a date.',
   move: 'move <entity> <new parent> [--x n --y n]',
@@ -53,12 +66,14 @@ const COMMON = 'Every command takes --world <id|name> and --json. Changing comma
 const EDIT = ['summary', 'status', 'field', 'tag', 'start', 'end', 'doc', 'doc-file', 'x', 'y', 'view', 'label']
 const ALLOWED: Record<string, string[]> = {
   status: [], worlds: [], 'new-world': ['example'], tree: ['depth'], show: [], search: [], types: [], library: [], 'library-show': [],
-  add: [...EDIT, 'in'], use: ['in', 'name', 'x', 'y', 'label'], set: [...EDIT, 'name', 'type'], move: ['x', 'y', 'label'],
+  'save-asset': ['name'], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
+  place: ['under', 'loose', 'before', 'label'], 'rename-book': ['label'], 'remove-book': ['label'],
+  add: [...EDIT, 'in', 'under'], use: ['in', 'name', 'x', 'y', 'label'], set: [...EDIT, 'name', 'type'], move: ['x', 'y', 'label'],
   delete: ['label'], restore: ['label'], doc: ['set', 'append', 'file', 'append-file', 'rev', 'label'],
   note: ['color', 'x', 'y', 'label'], relate: ['note', 'start', 'end', 'label'], unrelate: ['label'], apply: ['label'],
   check: [], undo: [], redo: [], history: ['limit'], goto: ['mode'], upload: [], export: [], help: [],
 }
-const FLAGS = new Set(['json', 'example', 'help'])
+const FLAGS = new Set(['json', 'example', 'help', 'loose'])
 
 class Fail extends Error {}
 
@@ -196,6 +211,24 @@ function trashed(w: World, what: string): Entity {
   if (!found.length) throw new Fail(`Nothing in the trash is called "${what}".`)
   throw new Fail(`"${what}" fits ${found.length} things in the trash: ${found.map((e) => e.id).join(', ')}.`)
 }
+
+/** A book or section by id or name; undefined if there is none. */
+function folder(w: World, what: string): { id: string; name: string } | undefined {
+  if (Object.hasOwn(w.folders, what)) return w.folders[what]
+  const parts = what.split('/').map((p) => p.trim().toLowerCase()).filter(Boolean)
+  const fits = Object.values(w.folders).filter((f) => {
+    const names = shelfPath(w, f.id).map((n) => n.toLowerCase())
+    return names.at(-1) === parts.at(-1) && parts.every((p) => names.includes(p))
+  })
+  if (fits.length > 1) throw new Fail(`"${what}" fits ${fits.length} books or sections: ${fits.map((f) => `${shelfPath(w, f.id).join(' / ')} (${f.id})`).join(', ')}.`)
+  return fits[0]
+}
+function needFolder(w: World, what: string): { id: string; name: string } {
+  const f = folder(w, what)
+  if (!f) throw new Fail(`There is no book or section called "${what}". See: books`)
+  return f
+}
+const onShelf = (w: World, what: string): { id: string; name: string } => folder(w, what) ?? entity(w, what)
 
 function parentOf(w: World): Entity {
   return has('in') ? entity(w, opt('in')!) : w.entities[w.rootId]
@@ -353,6 +386,7 @@ async function run(): Promise<void> {
         `Server: ${url}`,
         `Open world: ${w.name} (${w.id})`,
         `Looking at: ${view.entityId && w.entities[view.entityId] ? `${pathText(w, view.entityId)} (${view.entityId})` : 'nothing'} — ${view.mode} view`,
+        ...(view.docked && w.entities[view.docked] ? [`Document open beside it: ${named(w, view.docked)}`] : []),
         `Selected: ${selected.length ? selected.map((id) => named(w, id)).join(', ') : 'nothing'}`,
         `Last seen: ${view.at}`,
       ].join('\n'))
@@ -390,12 +424,25 @@ async function run(): Promise<void> {
         const text = JSON.stringify([a.id, a.category, a.node.name, a.node.summary, a.node.type, a.node.tags]).toLowerCase()
         return words.every((q) => text.includes(q))
       })
-      return print(hits.map((a) => ({ id: a.id, category: a.category, name: a.node.name, type: a.node.type, nested: countNodes(a.node) - 1 })),
-        () => hits.map((a) => `${a.id}  [${a.category}] ${a.node.name}${countNodes(a.node) > 1 ? ` (+${countNodes(a.node) - 1} nested)` : ''} — ${a.node.summary}`).join('\n') || 'Nothing in the library matches.')
+      const mine = (await call<MyAsset[]>('/library')).filter((a) => { const e = topOf(a), t = JSON.stringify([a.id, a.name, e.type, e.summary, e.tags]).toLowerCase(); return words.every((q) => t.includes(q)) })
+      return print([...mine.map((a) => ({ id: a.id, category: 'My assets', name: a.name, type: topOf(a).type, nested: sizeOf(a) - 1 })), ...hits.map((a) => ({ id: a.id, category: a.category, name: a.node.name, type: a.node.type, nested: countNodes(a.node) - 1 }))],
+        () => [...mine.map((a) => `${a.id}  [My assets] ${a.name}${sizeOf(a) > 1 ? ` (+${sizeOf(a) - 1} nested)` : ''}${topOf(a).summary ? ` — ${topOf(a).summary}` : ''}`), ...hits.map((a) => `${a.id}  [${a.category}] ${a.node.name}${countNodes(a.node) > 1 ? ` (+${countNodes(a.node) - 1} nested)` : ''} — ${a.node.summary}`)].join('\n') || 'Nothing in the library matches.')
     }
     case 'library-show': {
       const a = asset(arg(0, 'an asset id'))
       return print(a, () => [`${a.id} [${a.category}]`, ...assetText(a.node), ...(a.relations ?? []).map((r) => `connection: ${r.from} ${relationKind(r.kind).label} ${r.to}${r.note ? ` — ${r.note}` : ''}`)].join('\n'))
+    }
+    case 'picture-asset': {
+      const file = arg(0, 'an image file')
+      let data: Buffer
+      try { data = fs.readFileSync(file) } catch (err) { throw new Fail(`Could not read ${file}: ${(err as Error).message}`) }
+      const q = new URLSearchParams({ name: opt('name') ?? path.basename(file, path.extname(file)), type: opt('type') ?? 'note' })
+      const a = await call<MyAsset>(`/library?${q}`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(data) })
+      return print({ id: a.id, name: a.name }, () => `Saved ${a.name} to My assets (${a.id}).`)
+    }
+    case 'remove-asset': {
+      const a = await post<MyAsset>(`/library/${encodeURIComponent(arg(0, 'an asset id'))}`, { removed: true })
+      return print({ id: a.id }, () => `Removed ${a.name} from My assets. Copies in worlds stay.`)
     }
   }
 
@@ -421,17 +468,65 @@ async function run(): Promise<void> {
       const type = arg(0, 'a type')
       const name = args.rest.slice(1).join(' ') || arg(1, 'a name')
       const parent = parentOf(w)
+      const under = has('under') ? onShelf(w, opt('under')!) : undefined
       const fields = Object.fromEntries(fieldOptions().filter((f) => f.value).map((f) => [f.key, f.value]))
       const r = await change(w, [{
         op: 'entity.create', ref: 'new', parentId: parent.id, type, name,
         summary: opt('summary'), status: opt('status') as Entity['status'] | undefined, fields, tags: tagOptions(),
         start: opt('start') ? optNumber('start') : undefined, end: opt('end') ? optNumber('end') : undefined,
         doc: docOption(), x: optNumber('x'), y: optNumber('y'), view: opt('view') as 'card' | undefined,
-      }], `Added ${entityType(type).label.toLowerCase()} ${name}`)
+      }, ...(under ? [{ op: 'shelf.place', id: '$new', parentId: under.id } as LooseOp] : [])], `Added ${entityType(type).label.toLowerCase()} ${name}`)
       const custom = ENTITY_TYPES.some((t) => t.key === type) ? '' : ` ("${type}" is a custom type)`
       return done(w, r, `Added ${name} (${r.ids.new}) in ${named(w, parent.id)}.${custom}`)
     }
+    case 'save-asset': {
+      const e = entity(w, arg(0, 'an entity'))
+      const a = await post<MyAsset>(`/worlds/${w.id}/save-asset`, { entityId: e.id, name: opt('name') })
+      return done(w, { id: a.id, name: a.name }, `Saved ${a.name} to My assets (${a.id})${sizeOf(a) > 1 ? ` with ${sizeOf(a) - 1} things inside` : ''}.`)
+    }
+    case 'books': {
+      const tree = shelfTree(w)
+      const lines = (n: ShelfNode, depth: number): string[] => [`${'  '.repeat(depth)}${n.name} [${n.kind}] ${n.id}${n.entity ? `  on the map: ${pathText(w, n.id)}` : ''}`, ...n.children.flatMap((c) => lines(c, depth + 1))]
+      const bare = (n: ShelfNode): object => ({ id: n.id, name: n.name, kind: n.kind, children: n.children.map(bare) })
+      const inBooks = tree.filter((n) => n.folder), loose = tree.filter((n) => !n.folder)
+      return print(tree.map(bare), () => [worldLine(w), ...inBooks.flatMap((n) => lines(n, 0)), ...(loose.length ? ['Not in a book:', ...loose.flatMap((n) => lines(n, 1))] : []), ...(tree.length ? [] : ['Nothing written yet.'])].join('\n'))
+    }
+    case 'new-book':
+    case 'new-section': {
+      const kind = command === 'new-book' ? 'book' : 'section'
+      const name = args.rest.join(' ') || arg(0, 'a name')
+      if (kind === 'section' && !has('under')) throw new Fail('Say which book it goes in: --under "Book name".')
+      const under = has('under') ? needFolder(w, opt('under')!) : undefined
+      const r = await change(w, [{ op: 'folder.create', ref: 'new', kind, name, parentId: under?.id ?? null }], `Added ${kind} ${name}`)
+      return done(w, r, `Added ${kind} ${name} (${r.ids.new})${under ? ` in ${under.name}` : ''}.`)
+    }
+    case 'place': {
+      const what = onShelf(w, arg(0, 'a document, book or section'))
+      if (has('under') === has('loose')) throw new Fail('Give either --under <book, section or document>, or --loose.')
+      const under = has('under') ? onShelf(w, opt('under')!) : undefined
+      const before = has('before') ? onShelf(w, opt('before')!) : undefined
+      const r = await change(w, [{ op: 'shelf.place', id: what.id, parentId: under?.id ?? null, before: before?.id }], `Placed ${what.name}${under ? ` in ${under.name}` : ''}`)
+      return done(w, r, `Placed ${what.name} (${what.id}) ${under ? `in ${under.name}` : 'outside any book'}${before ? `, before ${before.name}` : ''}.`)
+    }
+    case 'rename-book': {
+      const f = needFolder(w, arg(0, 'a book or section'))
+      const name = args.rest.slice(1).join(' ') || arg(1, 'the new name')
+      const r = await change(w, [{ op: 'folder.update', id: f.id, name }], `Renamed ${f.name}`)
+      return done(w, r, `Renamed ${f.name} to ${name}.`)
+    }
+    case 'remove-book': {
+      const f = needFolder(w, arg(0, 'a book or section'))
+      const r = await change(w, [{ op: 'folder.delete', id: f.id }], `Removed ${f.name}`)
+      return done(w, r, `Removed ${f.name}. Its documents are still there.`)
+    }
     case 'use': {
+      if (args.rest[0]?.startsWith('my-')) {
+        const a = await post<MyAsset>(`/worlds/${w.id}/lend`, { assetId: args.rest[0] })
+        const parent = parentOf(w)
+        const name = opt('name') ?? a.name
+        const r = await change(w, pieceOps(a, w, parent.id, { name: opt('name'), x: optNumber('x'), y: optNumber('y'), ref: 'top' }), `Added ${name} from My assets`)
+        return done(w, r, `Added ${name} (${r.ids.top}) in ${named(w, parent.id)}${sizeOf(a) > 1 ? ` with ${sizeOf(a) - 1} things inside` : ''}.`)
+      }
       const a = asset(arg(0, 'an asset id'))
       const parent = parentOf(w)
       const name = opt('name') ?? a.node.name

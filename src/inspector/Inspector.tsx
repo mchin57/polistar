@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowRightLeft, Dices, FileText, LayoutDashboard, Link2, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { ArrowRightLeft, BookmarkPlus, Dices, FileText, LayoutDashboard, Link2, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { childrenOf, isTrashed, subtreeIds } from '../../shared/ops.ts'
 import type { EntityPatch } from '../../shared/ops.ts'
 import { backlinks } from '../../shared/text.ts'
@@ -10,6 +10,7 @@ import type { ArtKind, Entity, Relation, Status } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { ArtView } from '../art/Art.tsx'
 import { change, openEntity, reveal, toast, useWorld } from '../store.ts'
+import { saveMine } from '../shell/mine.ts'
 import { STATUS_LABEL, TypeIcon } from '../ui/parts.tsx'
 import { EntityPicker } from './EntityPicker.tsx'
 import { Field } from './Field.tsx'
@@ -395,6 +396,7 @@ function Footer({ e }: { e: Entity }) {
       ) : (
         <div className="insp-buttons">
           <button type="button" className="btn" onClick={() => setMoving(true)}><ArrowRightLeft size={15} />Move to…</button>
+          <button type="button" className="btn" title="Keep a copy, with everything inside it, to use again in any world" onClick={() => void saveMine(e.id)}><BookmarkPlus size={15} />Save to Library</button>
           <button type="button" className="btn danger" onClick={remove}><Trash2 size={15} />Delete</button>
         </div>
       )}

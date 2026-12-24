@@ -483,6 +483,16 @@ Possible endings:
     note('$story', 280, 440, 'Ines says very little in scene 1. Save her first long speech for the stairs.', 'yellow'),
     note('$story', 1520, 440, 'Three endings. Which is the one you are avoiding?', 'coral'),
 
+    // ---------- the same scenes as a book ----------
+    { op: 'folder.create', ref: 'book', kind: 'book', name: "The Lamplighter's Debt" },
+    { op: 'folder.create', ref: 'part1', kind: 'section', name: 'Part one: The lamp', parentId: '$book' },
+    { op: 'folder.create', ref: 'part2', kind: 'section', name: 'Part two: The river', parentId: '$book' },
+    { op: 'shelf.place', id: '$s1', parentId: '$part1' },
+    { op: 'shelf.place', id: '$s2', parentId: '$part1' },
+    { op: 'shelf.place', id: '$s3', parentId: '$part2' },
+    { op: 'shelf.place', id: '$s4', parentId: '$part2' },
+    { op: 'shelf.place', id: '$s5', parentId: '$part2' },
+
     // ---------- connections ----------
     rel('regency', 'war', 'league', 'The blockade of Corrow'),
     rel('league', 'allied', 'regency', 'By the Treaty of Lamps'),

@@ -23,7 +23,7 @@
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented label:focus-within { outline: 2px solid var(--accent); }
 
-.insp-buttons { display: flex; gap: 8px; }
+.insp-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .insp-buttons .btn { flex: 1; }
 .inspector .btn.start { align-self: flex-start; height: 28px; padding: 0 8px; }
 .inspector .icon-btn.small { width: 24px; height: 24px; }

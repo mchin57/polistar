@@ -2,6 +2,8 @@
 import { yearText } from '../shared/checks.ts'
 import { relationKind, entityType } from '../shared/entityTypes.ts'
 import { childrenOf, isTrashed, pathOf } from '../shared/ops.ts'
+import { shelfTree } from '../shared/shelf.ts'
+import type { ShelfNode } from '../shared/shelf.ts'
 import type { Entity, World } from '../shared/types.ts'
 import { RESERVED } from './files.ts'
 
@@ -82,6 +84,28 @@ export function pages(w: World): Map<string, string> {
       .sort((a, b) => a.y - b.y || a.x - b.x)
     if (notes.length) lines.push('', '## Board notes', '', ...notes.map((i) => `- ${rewrite(i.text!.trim()).replace(/\n/g, '\n  ')}`))
     out.set(file, lines.join('\n') + '\n')
+  }
+  return out
+}
+
+/** Every book as one Markdown file, in reading order. Links become plain words. */
+export function books(w: World): Map<string, string> {
+  const out = new Map<string, string>()
+  const taken = new Set<string>()
+  for (const book of shelfTree(w).filter((n) => n.folder)) {
+    const parts: string[] = []
+    const walk = (n: ShelfNode, depth: number) => {
+      parts.push(`${'#'.repeat(Math.min(6, depth))} ${n.name}`)
+      const text = n.entity?.doc.trim().replace(/\[((?:\\.|[^\]\\])*)\]\(world:[a-z0-9-]+\)/g, '$1')
+      if (text) parts.push(text)
+      for (const c of n.children) walk(c, depth + 1)
+    }
+    walk(book, 1)
+    const base = safeName(book.name)
+    let name = base
+    for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} (${i})`
+    taken.add(name.toLowerCase())
+    out.set(`${name}.md`, parts.join('\n\n') + '\n')
   }
   return out
 }
