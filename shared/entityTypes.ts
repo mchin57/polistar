@@ -37,7 +37,7 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'world', label: 'World', plural: 'Worlds', group: 'Space', icon: 'Orbit', color: '#c9c4dc', view: 'card', background: 'stars', art: 'galaxy',
     fields: [f('premise', 'Premise', 'The one-line pitch'), f('tone', 'Tone', 'Hopeful, bleak, pulpy, strange'), f('hardness', 'Science', 'Hard, soft, or somewhere between')],
     prompts: ['What is the one thing about this world that is not true of ours?', 'Who has power, and what are they afraid of losing?', 'What does everyone here believe that is wrong?'],
-    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'species', 'event', 'story'],
+    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'species', 'event', 'story', 'chapter'],
   },
   {
     key: 'galaxy', label: 'Galaxy', plural: 'Galaxies', group: 'Space', icon: 'Galaxy', color: '#a99be8', view: 'token', background: 'stars', art: 'galaxy',
@@ -148,6 +148,10 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'scene', label: 'Scene', plural: 'Scenes', group: 'Story', icon: 'Clapperboard', color: '#f3b98a', view: 'page', background: 'plain', art: 'glyph',
     fields: [f('where', 'Where', 'Place'), f('who', 'Who', 'Who is in the room?'), f('turn', 'What changes', 'What is different by the end?')],
     prompts: ['Start as late as you can. Where is that?'], inside: ['scene'],
+  },
+  {
+    key: 'chapter', label: 'Chapter', plural: 'Chapters', group: 'Story', icon: 'ScrollText', color: '#e3c9a0', view: 'page', background: 'plain',
+    fields: [], prompts: [], inside: ['scene', 'note'],
   },
   {
     key: 'note', label: 'Page', plural: 'Pages', group: 'Story', icon: 'FileText', color: '#b9b4c9', view: 'page', background: 'plain',

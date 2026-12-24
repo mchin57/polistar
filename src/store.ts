@@ -8,6 +8,7 @@ import { applyPatches, enablePatches, produce } from 'immer'
 import type { Patch } from 'immer'
 import { applyOps, isTrashed, prepareOps } from '../shared/ops.ts'
 import type { LooseOp, Op } from '../shared/ops.ts'
+import { entityType } from '../shared/entityTypes.ts'
 import type { Actor, ViewState, World } from '../shared/types.ts'
 import { api, ApiError } from './api.ts'
 
@@ -35,11 +36,18 @@ export interface State {
   /** Board item whose text or name is being typed. */
   editing: string | null
   dialog: 'search' | 'history' | 'settings' | 'trash' | null
+  /** Document kept open in the side window while the main area shows something else. */
+  docked: string | null
+  /** Document whose name should be ready to type over: it was just made. */
+  naming: string | null
+  canBack: boolean
+  canForward: boolean
 }
 
 let state: State = {
   world: null, openId: 'root', mode: 'board', selectedId: null, selectedItems: [], focus: null,
   toasts: [], saving: false, offline: false, touched: {}, dialog: null, editing: null,
+  docked: null, naming: null, canBack: false, canForward: false,
 }
 let server: World | null = null
 let pending: { changeId: string; ops: Op[]; at: string }[] = []
@@ -49,7 +57,13 @@ const listeners = new Set<() => void>()
 
 export function getState(): State { return state }
 export function setState(patch: Partial<State>): void {
-  state = { ...state, ...patch }
+  const next = { ...state, ...patch }
+  // One document is never open twice: the two editors would argue.
+  if (next.docked && next.docked === next.openId && next.mode === 'document') next.docked = null
+  remember(state, next)
+  next.canBack = behind.length > 0
+  next.canForward = ahead.length > 0
+  state = next
   listeners.forEach((l) => l())
 }
 function subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } }
@@ -61,6 +75,35 @@ export function useWorld(): World {
   const w = useStore((s) => s.world)
   if (!w) throw new Error('No world is open')
   return w
+}
+
+// ---------- where you have been ----------
+interface Place { openId: string; mode: Mode }
+let behind: Place[] = []
+let ahead: Place[] = []
+let stepping = false
+const inside = (m: Mode) => m === 'board' || m === 'document'
+
+function remember(from: State, to: State): void {
+  if (from.world?.id !== to.world?.id) { behind = []; ahead = []; return }
+  if (!from.world || stepping) return
+  // Switching between a thing's board and its page is not going anywhere.
+  if (from.openId === to.openId && (from.mode === to.mode || (inside(from.mode) && inside(to.mode)))) return
+  behind = [...behind.slice(-99), { openId: from.openId, mode: from.mode }]
+  ahead = []
+}
+
+/** Back to where you were, or forward again. Changes nothing in the world. */
+export function travel(way: 'back' | 'forward'): void {
+  const w = state.world
+  if (!w) return
+  const list = way === 'back' ? behind : ahead
+  let to: Place | undefined
+  while ((to = list.pop()) && (isTrashed(w, to.openId) || (to.openId === state.openId && to.mode === state.mode))) { /* gone, or already here */ }
+  if (to) (way === 'back' ? ahead : behind).push({ openId: state.openId, mode: state.mode })
+  stepping = true
+  setState(to ? { ...to, selectedId: null, selectedItems: [], editing: null, dialog: null } : {})
+  stepping = false
 }
 
 // ---------- toasts ----------
@@ -79,13 +122,13 @@ export async function openWorld(id: string): Promise<void> {
   server = w
   pending = []
   localStorage.setItem('orrery.world', id)
-  setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null, editing: null })
+  setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null, editing: null, docked: null, naming: null })
   listen(id)
 }
 export function closeWorld(): void {
   events?.close(); events = null; server = null; pending = []
   localStorage.removeItem('orrery.world')
-  setState({ world: null, selectedId: null, selectedItems: [], dialog: null, editing: null })
+  setState({ world: null, selectedId: null, selectedItems: [], dialog: null, editing: null, docked: null, naming: null })
 }
 
 interface ChangeEvent { rev: number; patches: Patch[]; actor: Actor; label: string; clientId?: string; changeId?: string }
@@ -138,6 +181,7 @@ function rebuild(): void {
   while (isTrashed(world, open) && open !== world.rootId) open = world.entities[open]?.parentId ?? world.rootId
   if (open !== state.openId) patch.openId = open
   if (state.selectedId && isTrashed(world, state.selectedId)) patch.selectedId = null
+  if (state.docked && isTrashed(world, state.docked)) patch.docked = null
   const items = world.boards[open]?.items ?? {}
   if (state.selectedItems.some((i) => !items[i])) patch.selectedItems = state.selectedItems.filter((i) => items[i])
   setState(patch)
@@ -214,6 +258,14 @@ export function reveal(id: string, mode?: Mode): void {
     focus: { entityId: id, n: (state.focus?.n ?? 0) + 1 },
   })
 }
+/** Follows a link in a document: goes to the target's level and keeps the document open beside it. */
+export function followLink(id: string, fromDoc: string): void {
+  const w = state.world
+  if (!w || isTrashed(w, id) || id === fromDoc) return
+  // Things that are mostly writing open as writing; everything else as a place.
+  const mode: Mode = entityType(w.entities[id].type).view === 'page' ? 'document' : 'board'
+  setState({ openId: id, mode, docked: fromDoc, selectedId: null, selectedItems: [], dialog: null, editing: null })
+}
 /** Selects without leaving the current view. */
 export function select(id: string | null): void { setState({ selectedId: id }) }
 
@@ -225,7 +277,7 @@ listeners.add(() => {
   if (state.selectedId) sel.add(state.selectedId)
   const items = state.world?.boards[state.openId]?.items ?? {}
   for (const i of state.selectedItems) if (items[i]?.entityId) sel.add(items[i].entityId!)
-  const v = { worldId: state.world?.id ?? null, entityId: state.world ? state.openId : null, mode: state.mode, selection: [...sel] }
+  const v = { worldId: state.world?.id ?? null, entityId: state.world ? state.openId : null, mode: state.mode, selection: [...sel], docked: state.docked }
   const s = JSON.stringify(v)
   if (s === last) return
   last = s

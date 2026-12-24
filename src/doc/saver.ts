@@ -14,6 +14,8 @@ export class Saver {
   private baseRaw = ''
   private baseRev = 0
   private latest = ''
+  /** Reads the editor. Writing out a long chapter takes a while, so it waits for a pause in the typing. */
+  private read: (() => string) | null = null
   private inflight = false
   private timer: ReturnType<typeof setTimeout> | undefined
   conflict = false
@@ -31,16 +33,23 @@ export class Saver {
     const w = getState().world
     return w?.id === this.worldId ? w.entities[this.id] : undefined
   }
+  private settle(): void {
+    if (!this.read) return
+    this.latest = this.read()
+    this.read = null
+  }
   private stash(): void {
+    this.settle()
     try { localStorage.setItem(this.key, JSON.stringify({ md: this.latest, rev: this.baseRev } satisfies Draft)) } catch { /* storage full */ }
   }
   private unstash(): void { localStorage.removeItem(this.key) }
-  get dirty(): boolean { return this.latest !== this.baseline }
+  get dirty(): boolean { this.settle(); return this.latest !== this.baseline }
   get unsaved(): boolean { return this.dirty || this.inflight || this.conflict }
 
   private adopt(): void {
     const e = this.entity()
     if (!e) return
+    this.read = null
     this.baseline = this.latest = this.show(e.doc)
     this.baseRaw = e.doc
     this.baseRev = e.docRev
@@ -58,15 +67,14 @@ export class Saver {
     if (shown === this.baseline) { this.unstash(); return }
     this.latest = shown
     if (draft.rev !== rev) { this.conflict = true; this.onChange() }
-    else this.type(shown)
+    else this.type(() => shown)
   }
 
-  type(md: string): void {
-    this.latest = md
+  type(read: () => string): void {
+    this.read = read
     clearTimeout(this.timer)
     this.timer = undefined
-    if (this.conflict) this.stash()
-    else if (this.dirty) this.timer = setTimeout(() => this.flush(), 600)
+    this.timer = setTimeout(() => { if (this.conflict) this.stash(); else this.flush() }, 600)
   }
 
   flush(): void {

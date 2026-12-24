@@ -81,6 +81,25 @@ export function validateWorld(input: unknown): World {
     need(r.id === id && has(w.entities, r.from) && has(w.entities, r.to), `connection "${id}" points at nothing`)
     need(isStr(r.kind) && isStr(r.note) && optNum(r.start) && optNum(r.end), `connection "${id}" is damaged`)
   }
+  w.folders ??= {}
+  const folders = table(w.folders, 'books')
+  for (const [id, f] of folders) {
+    need(f.id === id && !has(w.entities, id) && ['book', 'section'].includes(f.kind) && isStr(f.name) && isNum(f.order), `book "${id}" is damaged`)
+    need(f.parentId === null || has(w.folders, f.parentId), `book "${id}" is inside something that does not exist`)
+  }
+  for (const [id, e] of entities) {
+    if (e.shelf === undefined) continue
+    need(isObj(e.shelf) && isNum(e.shelf.order), `entity "${id}" has a damaged place among the documents`)
+    const p = e.shelf.parentId
+    need(p === null || has(w.folders, p) || (isStr(p) && ID.test(p)), `entity "${id}" has a damaged place among the documents`)
+  }
+  for (const id of [...folders, ...entities].map(([k]) => k)) {
+    const seen = new Set<string>()
+    for (let x: string | null | undefined = id; x; x = w.folders[x]?.parentId ?? w.entities[x]?.shelf?.parentId) {
+      need(!seen.has(x), `"${x}" is inside itself among the documents`)
+      seen.add(x)
+    }
+  }
   return w as World
 }
 

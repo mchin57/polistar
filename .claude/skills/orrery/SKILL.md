@@ -7,11 +7,11 @@ description: Read and change the user's worlds in Orrery, their local worldbuild
 
 Orrery is the user's worldbuilding app. You work on the same world they have open: each change you make appears on their screen at once, marked as yours, and they can undo it.
 
-Run commands with the CLI. It starts the app's server if it is not running.
+Run commands with the CLI, `cli/orrery.ts` in the app's folder, which is three folders above this file. It starts the app's server if it is not running.
 
     node <app folder>/cli/orrery.ts <command>
 
-If that path does not exist, the CLI is `cli/orrery.ts` three folders above this file. `help` lists all commands, `help <command>` explains one. Add `--json` for raw data.
+`help` lists all commands, `help <command>` explains one. Add `--json` for raw data.
 
 ## How a world is built
 

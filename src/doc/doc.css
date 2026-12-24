@@ -20,10 +20,25 @@
 .doc-summary { color: var(--text-2); font: 400 15px/1.45 var(--font-ui); }
 .doc-summary::placeholder { color: var(--text-3); }
 
-.doc-conflict { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 9px 16px; background: var(--raised); border-bottom: 2px solid var(--claude); box-shadow: var(--shadow); }
+.doc-top { position: sticky; top: 0; z-index: 20; }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.doc-bar select { height: 30px; margin-right: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); color: var(--text); font-size: 13px; }
+.doc-bar select:hover { border-color: var(--line-strong); }
+.doc-bar .doc-font { width: 138px; }
+.doc-bar i { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
+.doc-bar .icon-btn { width: 30px; height: 30px; }
+.doc-bar .btn { height: 30px; padding: 0 9px; }
+.doc-bar .btn[aria-pressed='true'], .doc-bubble .btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+.docked .doc-layout { padding: 20px 20px 30vh; }
+.docked .doc-name { font-size: 22px; }
+.docked .doc-head { margin-bottom: 18px; padding-bottom: 12px; }
+.docked .doc-bar { justify-content: flex-start; padding: 5px 10px; }
+.docked .doc-bar i { display: none; }
+
+.doc-conflict { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 9px 16px; background: var(--raised); border-bottom: 2px solid var(--claude); box-shadow: var(--shadow); }
 
 /* the text */
-.doc-text { font: 400 17px/1.65 var(--font-read); }
+.doc-text { font: 400 13pt/1.65 var(--font-read); }
 .doc-text .ProseMirror { max-width: 70ch; min-height: 3.3em; outline: none; white-space: pre-wrap; overflow-wrap: break-word; }
 .doc-text .ProseMirror > * + * { margin-top: .85em; }
 .doc-text p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--text-3); }
@@ -75,10 +90,15 @@
 .doc-menu-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-menu-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--text-3); }
 .doc-bubble { z-index: 50; display: flex; align-items: center; gap: 2px; width: max-content; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow); }
-.doc-bubble .input { width: 220px; }
+.doc-link { width: 320px; }
+.doc-link-top { display: flex; gap: 4px; margin-bottom: 4px; }
+.doc-link [role='option'] { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 9px; border: 0; border-radius: var(--r-s); background: none; text-align: left; }
+.doc-link [aria-selected='true'] { background: var(--hover); }
+.doc-link .menu-head { padding: 7px 9px; font-size: 13px; color: var(--text-3); }
 .doc-bubble .btn.quiet { height: 28px; padding: 0 8px; font-size: 12px; }
 .doc-peek { position: fixed; z-index: 60; display: flex; gap: 12px; width: 290px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow); }
 .doc-peek > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .doc-peek button { padding: 0; border: 0; background: none; text-align: left; font-weight: 600; font-size: 15px; }
+.doc-peek .doc-peek-page { margin-top: 3px; font-size: 13px; font-weight: 500; color: var(--accent); }
 .doc-peek button:hover { text-decoration: underline; }
 .doc-peek p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: 13px; color: var(--text-2); }

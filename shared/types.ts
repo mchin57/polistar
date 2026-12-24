@@ -40,6 +40,8 @@ export interface Entity {
   end?: number
   /** Position among siblings in the outline. */
   order: number
+  /** Its place among the documents: in a book, a section or another document. Null: in none of them. */
+  shelf?: { parentId: string | null; order: number }
   /** Markdown. Links to other entities are written [Name](world:entity-id). */
   doc: string
   /** Goes up by one on every document change; used to detect clashes. */
@@ -104,6 +106,16 @@ export interface Relation {
   end?: number
 }
 
+/** Groups documents. It is not a place in the world, so it has no board. */
+export interface Folder {
+  id: string
+  kind: 'book' | 'section'
+  name: string
+  /** Another folder, or null at the top. */
+  parentId: string | null
+  order: number
+}
+
 export interface Era { id: string; name: string; start: number; end?: number }
 
 export interface Calendar {
@@ -125,6 +137,8 @@ export interface World {
   /** Keyed by entity id. Every entity has one. */
   boards: Record<string, Board>
   relations: Record<string, Relation>
+  /** Books and sections, for ordering documents. See shelf.ts. */
+  folders: Record<string, Folder>
   createdAt: string
 }
 
@@ -140,6 +154,8 @@ export interface ViewState {
   mode: 'board' | 'document' | 'timeline' | 'web' | 'checks'
   /** Selected entity ids. */
   selection: string[]
+  /** Document kept open beside the main area. */
+  docked?: string | null
   at: string
 }
 

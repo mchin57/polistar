@@ -46,7 +46,21 @@ export interface ApplyRequest {
   expectDocRev?: Record<string, number>
 }
 
-interface Stored extends HistoryEntry { patches: Patch[]; inverse: Patch[]; size: number }
+interface Stored extends HistoryEntry {
+  patches: Patch[]
+  inverse: Patch[]
+  size: number
+  /** Set on a change that only typed in one document, so that more typing can join it. */
+  typing?: { id: string; since: string }
+}
+
+const paths = (list: Patch[]) => list.map((p) => p.path.join('/')).sort().join('|')
+/** Typing goes on in the same undo step until a pause of 2 minutes, or for 10 minutes at most. */
+function sameTyping(last: Stored | undefined, id: string, actor: Actor, at: string, patches: Patch[]): boolean {
+  return !!last?.typing && !last.undone && last.actor === actor && last.typing.id === id
+    && Date.parse(at) - Date.parse(last.at) < 2 * 60_000 && Date.parse(at) - Date.parse(last.typing.since) < 10 * 60_000
+    && patches.every((p) => p.op === 'replace') && paths(patches) === paths(last.patches)
+}
 
 interface Loaded {
   world: World
@@ -86,6 +100,7 @@ export class WorldStore {
       const { updatedAt: saved, ...raw } = readJson(file) as World & { updatedAt?: string }
       world = raw
       world.id = id
+      world.folders ??= {} // worlds saved before there were books
       updatedAt = saved ?? fs.statSync(file).mtime.toISOString()
       if (!world.entities[world.rootId] || !world.boards || !world.relations || !world.calendar) throw new Error('parts are missing')
       for (const e of Object.values(world.entities)) {
@@ -209,8 +224,15 @@ export class WorldStore {
     if (patches.length) {
       // A new change means anything undone can no longer be redone.
       l.history = l.history.filter((h) => !h.undone)
-      const size = JSON.stringify([patches, inverse]).length
-      l.history.push({ rev, actor: req.actor, label, at, undone: false, patches, inverse, size })
+      const typed = req.actor === 'you' && prepared.length === 1 && prepared[0].op === 'doc.set' ? prepared[0].id : undefined
+      const last = l.history.at(-1)
+      if (last && typed && sameTyping(last, typed, req.actor, at, patches)) {
+        // A long chapter would otherwise fill the history with a full copy for every pause.
+        Object.assign(last, { rev, at, patches, size: JSON.stringify([patches, last.inverse]).length })
+      } else {
+        const size = JSON.stringify([patches, inverse]).length
+        l.history.push({ rev, actor: req.actor, label, at, undone: false, patches, inverse, size, ...(typed && { typing: { id: typed, since: at } }) })
+      }
       let total = l.history.reduce((s, h) => s + h.size, 0)
       while (l.history.length > 1 && (l.history.length > HISTORY_MAX || total > HISTORY_BYTES)) total -= l.history.shift()!.size
     }

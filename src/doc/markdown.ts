@@ -13,6 +13,7 @@ import { isTrashed } from '../../shared/ops.ts'
 import { entityType } from '../../shared/entityTypes.ts'
 import { assetUrl } from '../api.ts'
 import { getState } from '../store.ts'
+import { TextStyle } from './textStyle.ts'
 
 export const worldId = (href: string | null | undefined) => /^world:([a-z0-9][a-z0-9-]*)$/.exec(href ?? '')?.[1] ?? null
 export const allowedHref = (href: string) => /^(https?:\/\/|mailto:)/i.test(href) || worldId(href) !== null
@@ -77,8 +78,9 @@ const Mentions = Extension.create({
 
 export function schemaExtensions(): Extensions {
   return [
-    // Underline has no Markdown form, so it is left out.
-    StarterKit.configure({ link: false, underline: false, heading: { levels: [1, 2, 3, 4] } }),
+    // Underline, font and size have no Markdown form: they are written as <u> and <span>.
+    TextStyle,
+    StarterKit.configure({ link: false, heading: { levels: [1, 2, 3, 4] } }),
     PlainLink.configure({ openOnClick: false, isAllowedUri: (url) => allowedHref(url), HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
     AssetImage.configure({ inline: true }),
     TaskList,

@@ -105,6 +105,7 @@ export function createServer(store: WorldStore, { distDir }: { distDir: string }
           worldId: str(v.worldId), entityId: str(v.entityId),
           mode: ['board', 'document', 'timeline', 'web', 'checks'].includes(v.mode) ? v.mode : 'board',
           selection: Array.isArray(v.selection) ? v.selection.filter((s: unknown) => typeof s === 'string').slice(0, 500) : [],
+          docked: str(v.docked),
           at: new Date().toISOString(),
         }
         writeAtomic(viewFile, JSON.stringify(view))

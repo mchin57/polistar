@@ -6,7 +6,7 @@ import { BubbleMenu } from '@tiptap/react/menus'
 import type { Editor, Range } from '@tiptap/core'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
-  Bold, Heading2, Heading3, Image as ImageIcon, Italic, Link2, List, ListChecks, ListOrdered, Minus, Plus, Quote, Strikethrough, Table,
+  Bold, ExternalLink, Heading2, Heading3, Image as ImageIcon, Italic, Link2, Link2Off, List, ListChecks, ListOrdered, Minus, Plus, Quote, Strikethrough, Table, Underline,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { isTrashed, newId } from '../../shared/ops.ts'
@@ -15,7 +15,7 @@ import { entityType } from '../../shared/entityTypes.ts'
 import type { Entity } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { ArtView } from '../art/Art.tsx'
-import { change, openEntity, toast, useWorld, getState } from '../store.ts'
+import { change, followLink, getState, openEntity, setState, toast, useWorld } from '../store.ts'
 import { TypeIcon } from '../ui/parts.tsx'
 import { Field } from '../inspector/Field.tsx'
 import { matchEntities, parentPath } from '../inspector/match.ts'
@@ -23,15 +23,19 @@ import { allowedHref, parseMarkdown, schemaExtensions, tidyEntities, toMarkdown,
 import { Saver } from './saver.ts'
 import { suggest } from './suggest.ts'
 import type { Item, MenuState } from './suggest.ts'
+import { FONTS, SIZES } from './textStyle.ts'
 import './doc.css'
 
-export function DocumentView({ entityId }: { entityId: string }) {
+/** Where you were in each document: a position in the text, and how far below the top of the window it was. */
+const spots = new Map<string, { pos: number; off: number }>()
+
+export function DocumentView({ entityId, docked = false }: { entityId: string; docked?: boolean }) {
   const world = useWorld()
   const e = world.entities[entityId]
   if (!e || isTrashed(world, entityId)) {
     return <div className="view"><div className="empty"><h2>This page is gone</h2><p>It may be in the trash.</p></div></div>
   }
-  return <Page key={`${world.id}/${entityId}`} e={e} />
+  return <Page key={`${world.id}/${entityId}`} e={e} docked={docked} />
 }
 
 interface MenuItem extends Item { label: string; icon: ReactNode; detail?: string }
@@ -89,12 +93,13 @@ function blockItems(query: string, pickImage: () => void): MenuItem[] {
 interface Peek { id: string; rect: DOMRect; pinned: boolean }
 interface Heading { level: number; text: string; pos: number }
 
-function Page({ e }: { e: Entity }) {
+function Page({ e, docked }: { e: Entity; docked: boolean }) {
   const world = useWorld()
   const type = entityType(e.type)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [peek, setPeek] = useState<Peek | null>(null)
   const [, setTick] = useState(0)
+  const [linking, setLinking] = useState(false)
   const saver = useMemo(() => new Saver(world.id, e.id), [world.id, e.id])
   const view = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -141,7 +146,7 @@ function Page({ e }: { e: Entity }) {
         return true
       },
     },
-    onUpdate: ({ editor }) => { if (!applying.current) saver.type(toMarkdown(editor)) },
+    onUpdate: ({ editor }) => { if (!applying.current) saver.type(() => toMarkdown(editor)) },
     onBlur: () => saver.flush(),
   })
   editorRef.current = editor
@@ -160,6 +165,11 @@ function Page({ e }: { e: Entity }) {
     }
     saver.onChange = () => setTick((n) => n + 1)
     saver.open()
+    const box = view.current, spot = spots.get(saver.id)
+    if (box && spot) {
+      const at = editor.view.coordsAtPos(Math.min(spot.pos, editor.state.doc.content.size)).top
+      box.scrollTop += at - box.getBoundingClientRect().top - spot.off
+    }
     const leaving = (ev: BeforeUnloadEvent) => {
       if (!saver.unsaved) return
       saver.flush()
@@ -180,6 +190,32 @@ function Page({ e }: { e: Entity }) {
   }, [editor, world.entities])
 
   useEffect(() => () => clearTimeout(peekTimer.current), [])
+
+  // Just made: its name is ready to type over.
+  useEffect(() => {
+    if (getState().naming !== e.id) return
+    setState({ naming: null })
+    const t = setTimeout(() => {
+      const el = view.current?.querySelector<HTMLTextAreaElement>('.doc-name')
+      el?.focus(); el?.select()
+    }, 0)
+    return () => clearTimeout(t)
+  }, [e.id])
+
+  const frame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const scrolled = () => {
+    setPeek(null)
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      const box = view.current
+      if (!box || !editor || editor.isDestroyed) return
+      if (box.scrollTop < 120) { spots.delete(e.id); return }
+      const r = box.getBoundingClientRect(), text = editor.view.dom.getBoundingClientRect()
+      const found = editor.view.posAtCoords({ left: text.left + 4, top: r.top + 90 })
+      if (found) spots.set(e.id, { pos: found.pos, off: editor.view.coordsAtPos(found.pos).top - r.top })
+    })
+  }
 
   const info = useEditorState({
     editor,
@@ -204,7 +240,11 @@ function Page({ e }: { e: Entity }) {
     if (!world.entities[id] || isTrashed(world, id)) return
     clearTimeout(peekTimer.current)
     if (ev.ctrlKey || ev.metaKey) setPeek({ id, rect: a.getBoundingClientRect(), pinned: true })
-    else openEntity(id, 'document')
+    else {
+      // Its window gets narrower, so keep the line with the link in sight.
+      if (editor) { cancelAnimationFrame(frame.current); spots.set(e.id, { pos: editor.view.posAtDOM(a, 0), off: 160 }) }
+      followLink(id, e.id)
+    }
   }
   const over = (ev: ReactMouseEvent) => {
     const a = anchor(ev.target)
@@ -236,7 +276,9 @@ function Page({ e }: { e: Entity }) {
   const headings = info?.headings ?? []
 
   return (
-    <div className="view doc" ref={view} onScroll={() => setPeek(null)}>
+    <div className={'view doc' + (docked ? ' docked' : '')} ref={view} onScroll={scrolled}>
+      <div className="doc-top">
+      {editor && <Toolbar editor={editor} startLink={() => setLinking(true)} />}
       {saver.conflict && (
         <div className="doc-conflict" role="alert">
           <span>Claude changed this page while you were writing</span>
@@ -244,10 +286,11 @@ function Page({ e }: { e: Entity }) {
           <button type="button" className="btn" onClick={() => saver.useTheirs()}>Use the new version</button>
         </div>
       )}
+      </div>
       <div className="doc-layout">
         <div className="doc-main">
           <header className="doc-head">
-            <ArtView entity={e} size={72} worldId={world.id} />
+            {!docked && <ArtView entity={e} size={72} worldId={world.id} />}
             <div className="doc-title">
               <Field multiline className="doc-name grow" aria-label="Name" value={e.name} maxLength={200}
                 onCommit={(v) => { if (v.trim()) change([{ op: 'entity.update', id: e.id, patch: { name: v.trim() } }], `Renamed ${e.name}`) }} />
@@ -269,7 +312,7 @@ function Page({ e }: { e: Entity }) {
           )}
         </div>
 
-        {(headings.length > 0 || linked.length > 0) && (
+        {!docked && (headings.length > 0 || linked.length > 0) && (
           <aside className="doc-side">
             {headings.length > 0 && (
               <nav aria-label="Outline">
@@ -300,10 +343,10 @@ function Page({ e }: { e: Entity }) {
         ev.target.value = ''
         void addImages(files)
       }} />
-      {editor && <Toolbars editor={editor} />}
+      {editor && <Bubbles editor={editor} selfId={e.id} linking={linking} setLinking={setLinking} />}
       {menu && <SuggestList menu={menu} />}
       {peek && world.entities[peek.id] && (
-        <PeekCard peek={peek} onEnter={() => clearTimeout(peekTimer.current)} onLeave={out} />
+        <PeekCard peek={peek} fromId={e.id} onEnter={() => clearTimeout(peekTimer.current)} onLeave={out} />
       )}
     </div>
   )
@@ -339,7 +382,7 @@ function SuggestList({ menu }: { menu: Menu }) {
   )
 }
 
-function PeekCard({ peek, onEnter, onLeave }: { peek: Peek; onEnter: () => void; onLeave: () => void }) {
+function PeekCard({ peek, fromId, onEnter, onLeave }: { peek: Peek; fromId: string; onEnter: () => void; onLeave: () => void }) {
   const world = useWorld()
   const e = world.entities[peek.id]
   if (isTrashed(world, e.id)) return null
@@ -348,9 +391,10 @@ function PeekCard({ peek, onEnter, onLeave }: { peek: Peek; onEnter: () => void;
     <div className="doc-peek" style={place(peek.rect, 290, 150)} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <ArtView entity={e} size={48} worldId={world.id} />
       <div>
-        <button type="button" onClick={() => openEntity(e.id, 'document')}>{e.name}</button>
+        <button type="button" onClick={() => followLink(e.id, fromId)}>{e.name}</button>
         <span className="type-tag muted"><TypeIcon type={e.type} size={12} />{entityType(e.type).label}</span>
         <p>{excerpt || 'Nothing written yet.'}</p>
+        <button type="button" className="doc-peek-page" onClick={() => openEntity(e.id, 'document')}>Open its page</button>
       </div>
     </div>,
     document.body,
@@ -364,50 +408,144 @@ function Tool({ label, on, run, children }: { label: string; on?: boolean; run: 
   )
 }
 
-function Toolbars({ editor }: { editor: Editor }) {
-  const [url, setUrl] = useState<string | null>(null)
+/** Runs `fn` on the selection; with nothing selected, on the word at the cursor. */
+function pickWord(editor: Editor): boolean {
+  const { from, to, empty, $from } = editor.state.selection
+  if (!empty) return editor.state.doc.textBetween(from, to).trim().length > 0
+  if (editor.isActive('link')) return editor.chain().focus().extendMarkRange('link').run()
+  const text = $from.parent.textBetween(0, $from.parent.content.size, undefined, '\ufffc'), at = $from.parentOffset
+  const before = /[\p{L}\p{N}'’-]*$/u.exec(text.slice(0, at))![0].length, after = /^[\p{L}\p{N}'’-]*/u.exec(text.slice(at))![0].length
+  if (!before && !after) return false
+  return editor.chain().focus().setTextSelection({ from: from - before, to: from + after }).run()
+}
+
+const BLOCKS = [['p', 'Normal text'], ['1', 'Large heading'], ['2', 'Heading'], ['3', 'Small heading']] as const
+
+function Toolbar({ editor, startLink }: { editor: Editor; startLink: () => void }) {
+  const on = useEditorState({
+    editor,
+    selector: ({ editor }) => {
+      const style = editor.getAttributes('textStyle') as { font?: string | null; size?: number | null }
+      return {
+        font: style.font ?? '', size: style.size ? String(style.size) : '',
+        block: editor.isActive('heading') ? String(editor.getAttributes('heading').level) : 'p',
+        bold: editor.isActive('bold'), italic: editor.isActive('italic'), underline: editor.isActive('underline'), strike: editor.isActive('strike'),
+        link: editor.isActive('link'), quote: editor.isActive('blockquote'), list: editor.isActive('bulletList'), numbers: editor.isActive('orderedList'),
+      }
+    },
+  })
+  const chain = () => editor.chain().focus()
+  const sizes = on.size && !SIZES.includes(Number(on.size)) ? [...SIZES, Number(on.size)].sort((a, b) => a - b) : SIZES
+  return (
+    <div className="doc-bar" role="toolbar" aria-label="Formatting">
+      <select aria-label="Font" title="Font" className="doc-font" value={on.font} onChange={(ev) => chain().setMark('textStyle', { font: ev.target.value || null }).run()}>
+        <option value="">Default font</option>
+        {FONTS.map((f) => <option key={f} style={{ fontFamily: f }}>{f}</option>)}
+      </select>
+      <select aria-label="Font size" title="Font size" value={on.size} onChange={(ev) => chain().setMark('textStyle', { size: Number(ev.target.value) || null }).run()}>
+        <option value="">Size</option>
+        {sizes.map((n) => <option key={n}>{n}</option>)}
+      </select>
+      <select aria-label="Paragraph" title="Paragraph" value={on.block === '4' ? '3' : on.block}
+        onChange={(ev) => { const l = Number(ev.target.value); (l ? chain().setHeading({ level: l as 1 | 2 | 3 }) : chain().setParagraph()).run() }}>
+        {BLOCKS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+      </select>
+      <i />
+      <Tool label="Bold (Ctrl+B)" on={on.bold} run={() => chain().toggleBold().run()}><Bold size={16} /></Tool>
+      <Tool label="Italic (Ctrl+I)" on={on.italic} run={() => chain().toggleItalic().run()}><Italic size={16} /></Tool>
+      <Tool label="Underline (Ctrl+U)" on={on.underline} run={() => chain().toggleUnderline().run()}><Underline size={16} /></Tool>
+      <Tool label="Strikethrough" on={on.strike} run={() => chain().toggleStrike().run()}><Strikethrough size={16} /></Tool>
+      <i />
+      <Tool label="Bullet list" on={on.list} run={() => chain().toggleBulletList().run()}><List size={16} /></Tool>
+      <Tool label="Numbered list" on={on.numbers} run={() => chain().toggleOrderedList().run()}><ListOrdered size={16} /></Tool>
+      <Tool label="Quote" on={on.quote} run={() => chain().toggleBlockquote().run()}><Quote size={16} /></Tool>
+      <i />
+      <button type="button" className="btn quiet" aria-pressed={on.link} onMouseDown={(ev) => ev.preventDefault()}
+        onClick={() => { if (pickWord(editor)) { editor.view.focus(); startLink() } else toast('Highlight a word first, then click Link.') }}><Link2 size={16} /> Link</button>
+    </div>
+  )
+}
+
+const WEB = /^([a-z][a-z0-9+.-]*:\S+|[\w-]+(\.[\w-]+)+(\/\S*)?|\S+@\S+\.\S+)$/i
+
+/** Choose what the highlighted words lead to: something in the world, or a web address. */
+function LinkPicker({ editor, selfId, close }: { editor: Editor; selfId: string; close: () => void }) {
+  const world = useWorld()
+  const href = editor.getAttributes('link').href as string | undefined
+  const others = useMemo(() => new Set([selfId]), [selfId])
+  const [q, setQ] = useState(() => {
+    if (href && !linkTarget(href)) return href
+    const { from, to } = editor.state.selection
+    const words = editor.state.doc.textBetween(from, to, ' ').trim()
+    return words.length <= 60 && matchEntities(world, words, others, 1).length ? words : ''
+  })
+  const [index, setIndex] = useState(0)
+  const list = matchEntities(world, q, others, 8)
+  const web = WEB.test(q.trim())
+  const rows = list.length + (web ? 1 : 0)
+  const set = (to: string) => {
+    if (!allowedHref(to)) { toast('Links can go to web pages, email addresses or things in this world.', 'error'); return }
+    editor.chain().focus().extendMarkRange('link').setLink({ href: to }).run()
+    close()
+  }
+  const pick = (n: number) => {
+    if (n < list.length) { if (list[n]) set(`world:${list[n].id}`); return }
+    const t = q.trim()
+    if (web) set(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : t.includes('@') ? `mailto:${t}` : `https://${t}`)
+  }
+  return (
+    <div className="doc-link" role="dialog" aria-label="Link to">
+      <div className="doc-link-top">
+        <input className="input" autoFocus aria-label="Link to" placeholder="Find a planet, person, chapter…" value={q}
+          onFocus={(ev) => ev.target.select()} onChange={(ev) => { setQ(ev.target.value); setIndex(0) }}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); pick(index) }
+            else if (ev.key === 'ArrowDown') { ev.preventDefault(); setIndex((i) => (i + 1) % Math.max(1, rows)) }
+            else if (ev.key === 'ArrowUp') { ev.preventDefault(); setIndex((i) => (i - 1 + rows) % Math.max(1, rows)) }
+            else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); editor.commands.focus() }
+          }} />
+        {href && <Tool label="Remove link" run={() => { editor.chain().focus().extendMarkRange('link').unsetLink().run(); close() }}><Link2Off size={16} /></Tool>}
+      </div>
+      <div role="listbox" aria-label="Things to link to">
+        {list.map((x, n) => (
+          <button type="button" key={x.id} role="option" aria-selected={n === index} onMouseDown={(ev) => ev.preventDefault()} onMouseMove={() => setIndex(n)} onClick={() => pick(n)}>
+            <TypeIcon type={x.type} size={15} /><span className="doc-menu-label">{x.name}</span><span className="doc-menu-detail">{parentPath(world, x.id)}</span>
+          </button>
+        ))}
+        {web && <button type="button" role="option" aria-selected={index === list.length} onMouseDown={(ev) => ev.preventDefault()} onClick={() => pick(list.length)}><ExternalLink size={15} /><span className="doc-menu-label">Web address {q.trim()}</span></button>}
+        {!rows && <div className="menu-head">Nothing in this world matches. A web address works too.</div>}
+      </div>
+    </div>
+  )
+}
+
+function Bubbles({ editor, selfId, linking, setLinking }: { editor: Editor; selfId: string; linking: boolean; setLinking: (on: boolean) => void }) {
   const on = useEditorState({
     editor,
     selector: ({ editor }) => ({
-      bold: editor.isActive('bold'), italic: editor.isActive('italic'), strike: editor.isActive('strike'),
-      heading: editor.isActive('heading'), link: editor.isActive('link'), quote: editor.isActive('blockquote'), list: editor.isActive('bulletList'),
+      bold: editor.isActive('bold'), italic: editor.isActive('italic'), underline: editor.isActive('underline'), link: editor.isActive('link'),
+      at: `${editor.state.selection.from}-${editor.state.selection.to}`,
     }),
   })
   const chain = () => editor.chain().focus()
-  const applyLink = () => {
-    const typed = (url ?? '').trim()
-    setUrl(null)
-    if (!typed) { chain().extendMarkRange('link').unsetLink().run(); return }
-    const w = getState().world
-    const named = w && Object.values(w.entities).find((x) => x.name.toLowerCase() === typed.toLowerCase() && !isTrashed(w, x.id))
-    const href = named ? `world:${named.id}` : /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : typed.includes('@') ? `mailto:${typed}` : `https://${typed}`
-    if (!allowedHref(href)) { toast('Links can go to web pages, email addresses or things in this world.', 'error'); return }
-    chain().extendMarkRange('link').setLink({ href }).run()
-  }
+  // Choosing other words ends picking a link for these.
+  const started = useRef('')
+  useEffect(() => {
+    if (!linking) started.current = ''
+    else if (!started.current) started.current = on.at
+    else if (started.current !== on.at) setLinking(false)
+  }, [linking, on.at, setLinking])
   return (
     <>
       <BubbleMenu editor={editor} pluginKey="format" className="doc-bubble"
         shouldShow={({ editor, state }) => !state.selection.empty && !editor.isActive('codeBlock') && !editor.isActive('image')
           && state.doc.textBetween(state.selection.from, state.selection.to).length > 0}>
-        {url === null ? (
+        {linking ? <LinkPicker key={on.at} editor={editor} selfId={selfId} close={() => setLinking(false)} /> : (
           <>
             <Tool label="Bold" on={on.bold} run={() => chain().toggleBold().run()}><Bold size={15} /></Tool>
             <Tool label="Italic" on={on.italic} run={() => chain().toggleItalic().run()}><Italic size={15} /></Tool>
-            <Tool label="Strikethrough" on={on.strike} run={() => chain().toggleStrike().run()}><Strikethrough size={15} /></Tool>
-            <Tool label="Heading" on={on.heading} run={() => chain().toggleHeading({ level: 2 }).run()}><Heading2 size={15} /></Tool>
-            <Tool label="Link" on={on.link} run={() => setUrl(editor.getAttributes('link').href ?? '')}><Link2 size={15} /></Tool>
-            <Tool label="Quote" on={on.quote} run={() => chain().toggleBlockquote().run()}><Quote size={15} /></Tool>
-            <Tool label="Bullet list" on={on.list} run={() => chain().toggleBulletList().run()}><List size={15} /></Tool>
-          </>
-        ) : (
-          <>
-            <input className="input" autoFocus aria-label="Link address or name" placeholder="Web address or name" value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); applyLink() }
-                if (e.key === 'Escape') { e.stopPropagation(); setUrl(null); editor.commands.focus() }
-              }} />
-            <button type="button" className="btn" onClick={applyLink}>{url.trim() ? 'Link' : 'Remove link'}</button>
+            <Tool label="Underline" on={on.underline} run={() => chain().toggleUnderline().run()}><Underline size={15} /></Tool>
+            <button type="button" className="btn quiet" aria-pressed={on.link} onMouseDown={(ev) => ev.preventDefault()} onClick={() => setLinking(true)}><Link2 size={15} /> Link</button>
           </>
         )}
       </BubbleMenu>

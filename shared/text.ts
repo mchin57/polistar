@@ -18,6 +18,7 @@ export function backlinks(w: World, id: string): Entity[] {
 export function plain(md: string): string {
   return md
     .replace(LINK, '$1')
+    .replace(/<\/?(?:u|span)\b[^>]*>/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s*(#{1,6}|>|[-*+]( \[[ xX]\])?|\d+\.)\s+/gm, '')

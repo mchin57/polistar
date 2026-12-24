@@ -8,8 +8,9 @@
  */
 import { entityType, defaultArt } from './entityTypes.ts'
 import { DEFAULT_SIZE, findSpot } from './layout.ts'
+import { onShelfUnder, shelfSiblings } from './shelf.ts'
 import type {
-  Art, Board, BoardBackground, BoardItem, BoardLink, Calendar, Entity, EntityView, Relation, Status, World,
+  Art, Board, BoardBackground, BoardItem, BoardLink, Calendar, Entity, EntityView, Folder, Relation, Status, World,
 } from './types.ts'
 
 export type EntityPatch = Partial<Pick<Entity, 'type' | 'name' | 'summary' | 'status' | 'tags' | 'order'>> & {
@@ -52,6 +53,16 @@ export type Op =
   | { op: 'relation.update'; id: string; patch: { kind?: string; note?: string; start?: number | null; end?: number | null; from?: string; to?: string } }
   | { op: 'relation.delete'; id: string }
   | { op: 'board.update'; boardId: string; background?: BoardBackground; image?: string | null; imageWidth?: number }
+  /** A book or section for ordering documents. It is not a place in the world. */
+  | { op: 'folder.create'; id?: string; kind: Folder['kind']; name: string; parentId?: string | null }
+  | { op: 'folder.update'; id: string; name?: string; kind?: Folder['kind'] }
+  /** What was in it moves up to where it was. No document is deleted. */
+  | { op: 'folder.delete'; id: string }
+  /**
+   * Puts a document or folder in reading order: in a folder, in another document (a subchapter),
+   * or with null in no book. Goes last unless `before` names one already there. Does not move it on the map.
+   */
+  | { op: 'shelf.place'; id: string; parentId: string | null; before?: string | null }
   | { op: 'world.update'; name?: string; calendar?: Partial<Omit<Calendar, 'now'>> & { now?: number | null } }
 
 export class OpError extends Error {}
@@ -84,6 +95,7 @@ export function prepareOps(input: LooseOp[]): Op[] {
     if (op.op === 'item.create') { op.item = { ...op.item, id: op.item?.id ?? newId('i') } }
     if (op.op === 'relation.create') op.id ??= newId('r')
     if (op.op === 'link.create') op.id ??= newId('l')
+    if (op.op === 'folder.create') op.id ??= newId('f')
     if (op.ref) {
       if (refs.has(op.ref)) throw new OpError(`Reference "${op.ref}" is used twice.`)
       refs.set(op.ref, op.op === 'item.create' ? op.item.id : op.id)
@@ -92,7 +104,7 @@ export function prepareOps(input: LooseOp[]): Op[] {
     return op
   })
   for (const op of ops) {
-    for (const k of ['id', 'parentId', 'boardId', 'from', 'to']) if (k in op) op[k] = resolve(op[k])
+    for (const k of ['id', 'parentId', 'boardId', 'from', 'to', 'before']) if (k in op) op[k] = resolve(op[k])
     if (op.item?.entityId) op.item.entityId = resolve(op.item.entityId)
     if (op.patch?.from) op.patch.from = resolve(op.patch.from)
     if (op.patch?.to) op.patch.to = resolve(op.patch.to)
@@ -119,6 +131,7 @@ export function blankWorld(id: string, name: string, at: string): World {
     },
     boards: { [rootId]: emptyBoard() },
     relations: {},
+    folders: {},
   }
 }
 
@@ -234,6 +247,19 @@ function removeItem(b: Board, id: string): void {
   for (const l of Object.values(b.links)) if (l.from === id || l.to === id) delete b.links[l.id]
 }
 
+function folder(w: World, id: string): Folder {
+  const f = Object.hasOwn(w.folders, id) ? w.folders[id] : undefined
+  if (!f) throw new OpError(`There is no book or section with id "${id}".`)
+  return f
+}
+/** Gives the folders and documents under one parent the places 1, 2, 3… */
+function lineUp(w: World, parentId: string | null, ids: string[]): void {
+  ids.forEach((id, n) => {
+    const f = w.folders[id]
+    if (f) { f.parentId = parentId; f.order = n + 1 } else w.entities[id].shelf = { parentId, order: n + 1 }
+  })
+}
+
 function rename(w: World, id: string, name: string): void {
   const e = w.entities[id]
   const clean = text(name, 'Name', 200).trim()
@@ -247,6 +273,7 @@ function applyOne(w: World, o: Op, at: string): void {
     case 'entity.create': {
       liveEntity(w, o.parentId)
       const id = freshId(o.id, w.entities)
+      if (Object.hasOwn(w.folders, id)) throw new OpError(`The id "${id}" is already used.`)
       if (o.type === 'world') throw new OpError('Only the top of the tree can have type "world".')
       const name = text(o.name, 'Name', 200).trim()
       if (!name) throw new OpError('A name cannot be empty.')
@@ -460,6 +487,53 @@ function applyOne(w: World, o: Op, at: string): void {
         if (o.background === 'image' && !b.image) throw new OpError('Set an image first.')
         b.background = o.background
       }
+      return
+    }
+    case 'folder.create': {
+      const id = freshId(o.id, w.folders)
+      if (Object.hasOwn(w.entities, id)) throw new OpError(`The id "${id}" is already used.`)
+      const name = text(o.name, 'Name', 200).trim()
+      if (!name) throw new OpError('A name cannot be empty.')
+      const parentId = o.parentId ? folder(w, o.parentId).id : null
+      const others = shelfSiblings(w, parentId)
+      if (!parentId) others.sort((a, b) => Number(!w.folders[a]) - Number(!w.folders[b]))
+      w.folders[id] = { id, kind: oneOf(o.kind, ['book', 'section'], 'kind'), name, parentId, order: 0 }
+      // At the top, books come before the documents that are in none.
+      const last = parentId ? others.length : others.filter((x) => w.folders[x]).length
+      lineUp(w, parentId, [...others.slice(0, last), id, ...others.slice(last)].filter((x) => parentId || w.folders[x] || w.entities[x].shelf))
+      return
+    }
+    case 'folder.update': {
+      const f = folder(w, o.id)
+      if (o.name !== undefined) {
+        f.name = text(o.name, 'Name', 200).trim() || f.name
+      }
+      if (o.kind !== undefined) f.kind = oneOf(o.kind, ['book', 'section'], 'kind')
+      return
+    }
+    case 'folder.delete': {
+      const f = folder(w, o.id)
+      const parentId = f.parentId
+      const order = shelfSiblings(w, parentId).flatMap((x) => (x === o.id ? shelfSiblings(w, o.id) : [x]))
+      // Also documents in the trash, so that they come back to the right place.
+      for (const e of Object.values(w.entities)) if (e.shelf?.parentId === o.id) e.shelf.parentId = parentId
+      delete w.folders[o.id]
+      lineUp(w, parentId, order)
+      return
+    }
+    case 'shelf.place': {
+      const isFolder = Object.hasOwn(w.folders, o.id)
+      if (!isFolder) liveEntity(w, o.id)
+      if (o.parentId && !Object.hasOwn(w.folders, o.parentId)) {
+        liveEntity(w, o.parentId)
+        if (isFolder) throw new OpError('A book or section cannot go inside a document.')
+      }
+      if (onShelfUnder(w, o.parentId, o.id)) throw new OpError('It cannot be moved inside itself.')
+      const order = shelfSiblings(w, o.parentId).filter((x) => x !== o.id)
+      const at = o.before ? order.indexOf(o.before) : order.length
+      if (at < 0) throw new OpError(`"${o.before}" is not in that place, so nothing can go before it.`)
+      order.splice(at, 0, o.id)
+      lineUp(w, o.parentId, order)
       return
     }
     case 'world.update': {
