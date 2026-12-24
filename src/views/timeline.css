@@ -31,7 +31,8 @@
 .tl-lanes { min-height: 100%; display: flex; flex-direction: column; }
 .tl-lane { flex: none; border-bottom: 1px solid var(--line); }
 .tl-lane .tl-gutter { display: flex; align-items: flex-start; gap: 8px; padding: 10px 10px 0 14px; min-width: 0; background: var(--surface); font-size: 13px; font-weight: 500; }
-.tl-lane .tl-gutter svg { margin-top: 2px; }
+.tl-lane .tl-gutter.sub { padding-left: calc(14px + var(--depth) * 14px); font-weight: 400; color: var(--text-2); }
+.tl-lane .tl-gutter svg { flex: none; margin-top: 2px; }
 .tl-lane .tl-gutter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-lane .tl-track { position: relative; overflow: hidden; }
 .tl-none { padding: 24px; text-align: center; }
@@ -70,4 +71,5 @@
 .tl-undated form { display: flex; gap: 4px; flex: none; }
 .tl-undated form .input { width: 80px; }
 
-@media (max-width: 1100px) { .tl { --gutter: 132px; } }
+.tl.nested { --gutter: 216px; }
+@media (max-width: 1100px) { .tl { --gutter: 132px; } .tl.nested { --gutter: 176px; } }

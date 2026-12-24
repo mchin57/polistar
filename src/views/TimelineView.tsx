@@ -54,30 +54,58 @@ function pack(list: Entity[], k: number, openEnd: number): { items: Placed[]; ro
   return { items, rows: Math.max(1, ends.length) }
 }
 
-interface Lane { key: string; name: string; type: string; list: Entity[] }
+interface Lane { key: string; name: string; type: string; depth: number; path: string; list: Entity[] }
 
-function lanesOf(world: World, dated: Entity[], by: 'kind' | 'place'): Lane[] {
+function lanesByKind(dated: Entity[]): Lane[] {
   const map = new Map<string, Lane>()
-  // A top-level thing with nothing inside it is not a place worth a lane of its own.
-  const holds = new Set(Object.values(world.entities).filter((e) => !e.trashedAt).map((e) => e.parentId))
   for (const e of dated) {
-    const top = by === 'place' ? pathOf(world, e.id)[1] ?? e : null
-    const loose = !!top && !holds.has(top.id)
-    const key = loose ? '' : top ? top.id : e.type
-    let lane = map.get(key)
+    let lane = map.get(e.type)
     if (!lane) {
-      map.set(key, lane = loose ? { key, name: 'Not inside anything', type: 'world', list: [] }
-        : { key, name: top ? top.name : entityType(e.type).plural, type: top ? top.type : e.type, list: [] })
+      const name = entityType(e.type).plural
+      map.set(e.type, lane = { key: e.type, name, type: e.type, depth: 0, path: name, list: [] })
     }
     lane.list.push(e)
   }
   const rank = (l: Lane) => {
-    if (by === 'place') return l.key ? world.entities[l.key].order : Infinity
     if (l.key === 'event') return -1
     const i = ENTITY_TYPES.findIndex((t) => t.key === l.key)
     return i < 0 ? 999 : i
   }
   return [...map.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+
+/** The tree of places, each followed by the places inside it. */
+function lanesByPlace(world: World, dated: Entity[]): Lane[] {
+  // A top-level thing with nothing inside it is not a place worth a lane of its own.
+  const holds = new Set(Object.values(world.entities).filter((e) => !e.trashedAt).map((e) => e.parentId))
+  // Every place on the way down to something dated gets a lane, dated itself or not.
+  const kids = new Map<string, Set<string>>()
+  const loose: Entity[] = []
+  const tops = new Set<string>()
+  for (const e of dated) {
+    const path = pathOf(world, e.id).slice(1)
+    if (path.length === 1 && !holds.has(e.id)) { loose.push(e); continue }
+    tops.add(path[0].id)
+    for (let i = 1; i < path.length; i++) {
+      const up = path[i - 1].id
+      if (!kids.has(up)) kids.set(up, new Set())
+      kids.get(up)!.add(path[i].id)
+    }
+  }
+  const isDated = new Set(dated.map((e) => e.id))
+  const lanes: Lane[] = []
+  const inOrder = (ids: Iterable<string>) => [...ids].map((id) => world.entities[id]).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+  const walk = (e: Entity, depth: number, above: string) => {
+    const inside = inOrder(kids.get(e.id) ?? [])
+    const path = above + e.name
+    // A place is drawn in its own lane, along with the things in it that are not places themselves.
+    const list = inside.filter((x) => !kids.has(x.id))
+    lanes.push({ key: e.id, name: e.name, type: e.type, depth, path, list: isDated.has(e.id) ? [e, ...list] : list })
+    for (const x of inside) if (kids.has(x.id)) walk(x, depth + 1, path + ' / ')
+  }
+  for (const e of inOrder(tops)) walk(e, 0, '')
+  if (loose.length) lanes.push({ key: '', name: 'Not inside anything', type: 'world', depth: 0, path: 'Not inside anything', list: loose })
+  return lanes
 }
 
 function fit(world: World, all: Entity[], width: number): Cam {
@@ -114,7 +142,7 @@ export function TimelineView() {
   const dated = useMemo(() => all.filter((e) => e.type !== 'era'), [all])
   const eras = useMemo(() => all.filter((e) => e.type === 'era').sort((a, b) => a.start! - b.start! || a.order - b.order), [all])
   const undated = useMemo(() => live.filter((e) => (e.type === 'event' || e.type === 'era') && e.start === undefined), [live])
-  const lanes = useMemo(() => lanesOf(world, dated, group), [world, dated, group])
+  const lanes = useMemo(() => (group === 'place' ? lanesByPlace(world, dated) : lanesByKind(dated)), [world, dated, group])
   const openEnd = world.calendar.now ?? Math.max(0, ...dated.map((e) => e.end ?? e.start!))
   const view = cam ?? (width ? fit(world, all, width) : { t0: 0, k: 1 })
   const { t0, k } = view
@@ -270,7 +298,7 @@ export function TimelineView() {
   const headH = Math.max(1, eraRows.rows) * 22 + 24
 
   return (
-    <div className="view tl">
+    <div className={'view tl' + (lanes.some((l) => l.depth) ? ' nested' : '')}>
       <header className="tl-bar">
         <label className="tl-group">
           <span>Lanes</span>
@@ -339,8 +367,8 @@ export function TimelineView() {
               <div className="tl-lanes">
                 {!packed.length && <p className="tl-none muted">Nothing has a start year yet. Double click to add an event.</p>}
                 {packed.map((lane) => (
-                  <section key={lane.key} className="tl-lane" style={{ height: lane.rows * ROW + 12 }} aria-label={lane.name}>
-                    <div className="tl-gutter"><TypeIcon type={lane.type} size={14} /><span title={lane.name}>{lane.name}</span></div>
+                  <section key={lane.key} className="tl-lane" style={{ height: lane.rows * ROW + 12 }} aria-label={lane.path}>
+                    <div className={'tl-gutter' + (lane.depth ? ' sub' : '')} style={{ '--depth': Math.min(lane.depth, 6) } as CSSProperties}><TypeIcon type={lane.type} size={14} /><span title={lane.path}>{lane.name}</span></div>
                     <div className="tl-track">
                       {lane.items.map((p) => {
                         const dragged = drag?.id === p.e.id

@@ -31,7 +31,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Save | Nothing to do: it saves as you type. `Ctrl+S` saves at once. |
 | Undo anything, including what Claude did | `Ctrl+Z`, or the clock button for the history |
 
-**Timeline** shows everything with a year. **Connections** shows who is tied to whom. **Loose ends** lists contradictions and unfinished things.
+**Timeline** shows everything with a year. Set its lanes to **By place** to see the tree of what is inside what down the left side. **Connections** shows who is tied to whom. **Loose ends** lists contradictions and unfinished things.
 
 ## Claude
 

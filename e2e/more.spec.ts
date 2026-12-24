@@ -161,3 +161,23 @@ test('timeline: add an era from the empty page and from the strip, describe it, 
   cli(world, 'set', 'The Quiet', '--end', '260')
   await expect.poll(eras).toEqual(['The Crossing: 100 to 200', 'The Quiet: 200 to 260'])
 })
+
+test('timeline by place: the left side shows the whole tree', async ({ page }) => {
+  const world = await fresh(page)
+  cli(world, 'add', 'event', 'Rebellion', '--start', '100', '--end', '140')
+  cli(world, 'add', 'event', 'Fight A', '--in', 'Rebellion')
+  cli(world, 'add', 'event', 'Character B dies', '--in', 'Fight A', '--start', '112')
+  cli(world, 'add', 'event', 'The truce', '--in', 'Rebellion', '--start', '130')
+  cli(world, 'add', 'event', 'Lone comet', '--start', '90')
+  await page.getByRole('button', { name: 'Timeline' }).click()
+  await page.getByLabel('Lanes').selectOption('place')
+  const lanes = page.locator('.tl-lane')
+  await expect(lanes.locator('.tl-gutter')).toHaveText(['Rebellion', 'Fight A', 'Not inside anything'])
+  await expect(lanes.nth(0).locator('.tl-item')).toHaveText(['Rebellion', 'The truce'])
+  // Fight A has no year of its own, and still has its place in the tree.
+  await expect(lanes.nth(1).locator('.tl-item')).toHaveText(['Character B dies'])
+  await expect(lanes.nth(2).locator('.tl-item')).toHaveText(['Lone comet'])
+  const x = (i: number) => lanes.nth(i).locator('.tl-gutter span').evaluate((e) => e.getBoundingClientRect().left)
+  expect(await x(1)).toBeGreaterThan(await x(0))
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+})
