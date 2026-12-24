@@ -1,0 +1,439 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { CalendarCog, ChevronDown, ChevronRight, Maximize2, Plus, ZoomIn, ZoomOut } from 'lucide-react'
+import { ENTITY_TYPES, entityType } from '../../shared/entityTypes.ts'
+import { isTrashed, pathOf } from '../../shared/ops.ts'
+import { yearText } from '../../shared/checks.ts'
+import type { Entity, Era, World } from '../../shared/types.ts'
+import { change, reveal, select, useStore, useWorld } from '../store.ts'
+import { TypeIcon, useDismiss } from '../ui/parts.tsx'
+import { CalendarSettings } from './CalendarSettings.tsx'
+import { parseYear } from './CommitInput.tsx'
+import './timeline.css'
+
+const ROW = 26
+const MIN_SPAN = 5
+const MAX_SPAN = 10_000_000
+
+interface Cam { t0: number; k: number } // year at the left edge, pixels per year
+const cameras = new Map<string, Cam>()
+
+function niceStep(min: number): number {
+  const p = 10 ** Math.floor(Math.log10(min))
+  const step = [1, 2, 5, 10].map((m) => m * p).find((s) => s >= min) ?? 10 * p
+  return Math.max(1, step)
+}
+
+let ctx: CanvasRenderingContext2D | null = null
+function textWidth(s: string): number {
+  ctx ??= document.createElement('canvas').getContext('2d')
+  if (!ctx) return s.length * 7
+  ctx.font = '500 12.5px "Saira Variable", system-ui, sans-serif'
+  return Math.min(220, Math.ceil(ctx.measureText(s).width) + 2)
+}
+
+/** An entity placed on the axis. x values are year * pixels-per-year, so panning does not repack. */
+interface Placed { e: Entity; point: boolean; open: boolean; x: number; w: number; inside: boolean; labelW: number; row: number }
+
+function pack(list: Entity[], k: number, openEnd: number): { items: Placed[]; rows: number } {
+  const ends: number[] = []
+  const items = [...list].sort((a, b) => a.start! - b.start! || a.name.localeCompare(b.name)).map((e): Placed => {
+    const labelW = textWidth(e.name)
+    const x = e.start! * k
+    const point = e.end === undefined && e.type === 'event'
+    const open = !point && e.end === undefined
+    const w = point ? 0 : Math.max(open ? 40 : 6, (Math.max(e.end ?? openEnd, e.start!) - e.start!) * k)
+    const inside = !point && labelW + 16 <= w
+    const left = point ? x - 7 : x
+    const right = point ? x + 12 + labelW : x + w + (inside ? 0 : 8 + labelW)
+    let row = ends.findIndex((end) => end + 10 <= left)
+    if (row < 0) row = ends.length
+    ends[row] = right
+    return { e, point, open, x, w, inside, labelW, row }
+  })
+  return { items, rows: Math.max(1, ends.length) }
+}
+
+interface Lane { key: string; name: string; type: string; list: Entity[] }
+
+function lanesOf(world: World, dated: Entity[], by: 'kind' | 'place'): Lane[] {
+  const map = new Map<string, Lane>()
+  // A top-level thing with nothing inside it is not a place worth a lane of its own.
+  const holds = new Set(Object.values(world.entities).filter((e) => !e.trashedAt).map((e) => e.parentId))
+  for (const e of dated) {
+    const top = by === 'place' ? pathOf(world, e.id)[1] ?? e : null
+    const loose = !!top && !holds.has(top.id)
+    const key = loose ? '' : top ? top.id : e.type
+    let lane = map.get(key)
+    if (!lane) {
+      map.set(key, lane = loose ? { key, name: 'Not inside anything', type: 'world', list: [] }
+        : { key, name: top ? top.name : entityType(e.type).plural, type: top ? top.type : e.type, list: [] })
+    }
+    lane.list.push(e)
+  }
+  const rank = (l: Lane) => {
+    if (by === 'place') return l.key ? world.entities[l.key].order : Infinity
+    if (l.key === 'event') return -1
+    const i = ENTITY_TYPES.findIndex((t) => t.key === l.key)
+    return i < 0 ? 999 : i
+  }
+  return [...map.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+
+function fit(world: World, dated: Entity[], width: number): Cam {
+  const years = dated.flatMap((e) => (e.end === undefined ? [e.start!] : [e.start!, e.end]))
+  if (world.calendar.now !== undefined) years.push(world.calendar.now)
+  if (!years.length) for (const era of world.calendar.eras) years.push(era.start, era.end ?? era.start)
+  let lo = Math.min(...(years.length ? years : [0])), hi = Math.max(...(years.length ? years : [100]))
+  if (hi - lo < 10) { const mid = (lo + hi) / 2; lo = mid - 5; hi = mid + 5 }
+  const span = Math.min(MAX_SPAN, hi - lo)
+  // room on the right for the last label
+  const k = Math.max(width - 230, width * 0.5) / span
+  return { t0: lo - 30 / k, k }
+}
+
+interface AddForm { x: number; y: number; year: number }
+interface Drag { id: string; year: number; px: number; py: number }
+
+export function TimelineView() {
+  const world = useWorld()
+  const selectedId = useStore((s) => s.selectedId)
+  const [group, setGroup] = useState<'kind' | 'place'>(() => (localStorage.getItem('orrery.timeline.group') === 'place' ? 'place' : 'kind'))
+  const [width, setWidth] = useState(0)
+  const [cam, setCamState] = useState<Cam | null>(() => cameras.get(world.id) ?? null)
+  const [settings, setSettings] = useState(false)
+  const [adding, setAdding] = useState<AddForm | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [undatedOpen, setUndatedOpen] = useState(false)
+  const chart = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const settingsRef = useRef<HTMLDivElement>(null)
+
+  const live = useMemo(() => Object.values(world.entities).filter((e) => e.id !== world.rootId && !isTrashed(world, e.id)), [world])
+  const dated = useMemo(() => live.filter((e) => e.start !== undefined), [live])
+  const undated = useMemo(() => live.filter((e) => e.type === 'event' && e.start === undefined), [live])
+  const lanes = useMemo(() => lanesOf(world, dated, group), [world, dated, group])
+  const openEnd = world.calendar.now ?? Math.max(0, ...dated.map((e) => e.end ?? e.start!))
+  const view = cam ?? (width ? fit(world, dated, width) : { t0: 0, k: 1 })
+  const { t0, k } = view
+  const packed = useMemo(() => lanes.map((l) => ({ ...l, ...pack(l.list, k, openEnd) })), [lanes, k, openEnd])
+  const nothing = !dated.length && !world.calendar.eras.length
+
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const widthRef = useRef(width)
+  widthRef.current = width
+  function setCam(next: Cam) {
+    const w = widthRef.current || 1000
+    const k2 = Math.min(w / MIN_SPAN, Math.max(w / MAX_SPAN, next.k))
+    const c = { t0: next.t0, k: k2 }
+    viewRef.current = c
+    cameras.set(world.id, c)
+    setCamState(c)
+  }
+  function zoom(factor: number, atX = widthRef.current / 2) {
+    const v = viewRef.current, w = widthRef.current || 1000
+    const k2 = Math.min(w / MIN_SPAN, Math.max(w / MAX_SPAN, v.k * factor))
+    setCam({ t0: v.t0 + atX / v.k - atX / k2, k: k2 })
+  }
+
+  useEffect(() => {
+    const el = track.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [nothing])
+
+  useEffect(() => {
+    const el = chart.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.tl-form')) return
+      const unit = e.deltaMode === 1 ? 16 : 1
+      const dx = e.deltaX * unit, dy = e.deltaY * unit
+      const left = track.current!.getBoundingClientRect().left
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        zoom(Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.002), Math.max(0, e.clientX - left))
+        return
+      }
+      const b = body.current!
+      // With more lanes than fit, the wheel scrolls them; shift or the axis pans time.
+      if (b.scrollHeight > b.clientHeight + 1 && b.contains(e.target as Node) && !e.shiftKey && Math.abs(dy) > Math.abs(dx)) return
+      e.preventDefault()
+      const v = viewRef.current
+      setCam({ t0: v.t0 + (Math.abs(dx) > Math.abs(dy) ? dx : dy) / v.k, k: v.k })
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [world.id, nothing])
+
+  // ---- dragging: pan the axis, or move an event in time ----
+  const down = useRef<{ x: number; y: number; t0: number; scroll: number; id?: string; moved: boolean; pointer: number } | null>(null)
+  const suppressClick = useRef(false)
+  function yearAt(e: Entity, dx: number): number {
+    const step = niceStep(2 / viewRef.current.k)
+    return Math.round((e.start! + dx / viewRef.current.k) / step) * step
+  }
+  function onPointerDown(ev: ReactPointerEvent) {
+    const t = ev.target as Element
+    suppressClick.current = false
+    if (ev.button !== 0 || t.closest('.tl-form')) return
+    const id = t.closest<HTMLElement>('[data-drag]')?.dataset.drag
+    down.current = { x: ev.clientX, y: ev.clientY, t0: viewRef.current.t0, scroll: body.current?.scrollTop ?? 0, id, moved: false, pointer: ev.pointerId }
+  }
+  function onPointerMove(ev: ReactPointerEvent) {
+    const d = down.current
+    if (!d || d.pointer !== ev.pointerId) return
+    const dx = ev.clientX - d.x, dy = ev.clientY - d.y
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < 4) return
+      d.moved = true
+      chart.current!.setPointerCapture(ev.pointerId)
+    }
+    if (d.id) {
+      const e = world.entities[d.id]
+      if (e) setDrag({ id: d.id, year: yearAt(e, dx), px: ev.clientX, py: ev.clientY })
+    } else {
+      setCam({ t0: d.t0 - dx / viewRef.current.k, k: viewRef.current.k })
+      if (body.current) body.current.scrollTop = d.scroll - dy
+    }
+  }
+  function onPointerUp(ev: ReactPointerEvent) {
+    const d = down.current
+    down.current = null
+    if (!d?.moved) return
+    suppressClick.current = true
+    setDrag(null)
+    const e = d.id ? world.entities[d.id] : undefined
+    if (e && ev.type === 'pointerup') moveTo(e, yearAt(e, ev.clientX - d.x))
+  }
+  function moveTo(e: Entity, year: number) {
+    if (year === e.start) return
+    const patch = e.end === undefined ? { start: year } : { start: year, end: e.end + (year - e.start!) }
+    change([{ op: 'entity.update', id: e.id, patch }], `Moved “${e.name}” to ${yearText(world, year)}`)
+  }
+  function itemKey(ev: ReactKeyboardEvent, e: Entity) {
+    if (ev.key === 'Enter') { ev.preventDefault(); reveal(e.id) }
+    if (e.type === 'event' && ev.altKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+      ev.preventDefault()
+      moveTo(e, e.start! + (ev.key === 'ArrowLeft' ? -1 : 1) * niceStep(2 / k))
+    }
+  }
+
+  function openForm(clientX?: number, clientY?: number) {
+    const c = chart.current?.getBoundingClientRect()
+    const tr = track.current?.getBoundingClientRect()
+    if (!c || !tr) { setAdding({ x: 16, y: 16, year: world.calendar.now ?? 0 }); return }
+    const sx = clientX ?? tr.left + tr.width / 2
+    const step = niceStep(4 / k)
+    const year = clientX === undefined && world.calendar.now !== undefined ? world.calendar.now : Math.round((t0 + (sx - tr.left) / k) / step) * step
+    setAdding({
+      x: Math.max(8, Math.min(c.width - 268, sx - c.left - 20)),
+      y: Math.max(8, Math.min(c.height - 190, (clientY ?? c.top + 90) - c.top)),
+      year,
+    })
+  }
+  function addEvent(name: string, year: number) {
+    const made = change([{ op: 'entity.create', parentId: world.rootId, type: 'event', name, start: year }], `Added event “${name}”`)
+    if (!made) return
+    setAdding(null)
+    const op = made.ops[0]
+    if (op.op === 'entity.create' && op.id) select(op.id)
+    const x = (year - t0) * k
+    if (width && (x < 0 || x > width - 60)) setCam({ t0: year - width / 2 / k, k })
+  }
+
+  const closeSettings = () => { (document.activeElement as HTMLElement | null)?.blur(); setSettings(false) }
+  useDismiss(settingsRef, closeSettings, settings)
+
+  const step = niceStep(100 / k)
+  const ticks: number[] = []
+  if (width) for (let i = Math.ceil(t0 / step); i * step <= t0 + width / k && ticks.length < 60; i++) ticks.push(i * step)
+  const fmt = (y: number) => (Math.abs(y) < 10_000 ? yearText(world, y) : yearText(world, y).replace(String(y), y.toLocaleString('en-US')))
+  const eraRows = useMemo(() => layoutEras(world.calendar.eras), [world.calendar.eras])
+  const now = world.calendar.now
+  const sx = (year: number) => (year - t0) * k
+  const headH = eraRows.rows * 22 + 24
+
+  return (
+    <div className="view tl">
+      <header className="tl-bar">
+        <label className="tl-group">
+          <span>Lanes</span>
+          <select className="input" value={group} onChange={(e) => {
+            const g = e.target.value as 'kind' | 'place'
+            localStorage.setItem('orrery.timeline.group', g)
+            setGroup(g)
+          }}>
+            <option value="kind">By kind</option>
+            <option value="place">By place</option>
+          </select>
+        </label>
+        <span className="tl-space" />
+        <button className="icon-btn" aria-label="Zoom out" title="Zoom out (Ctrl and scroll)" disabled={nothing} onClick={() => zoom(1 / 1.5)}><ZoomOut size={17} /></button>
+        <button className="icon-btn" aria-label="Zoom in" title="Zoom in (Ctrl and scroll)" disabled={nothing} onClick={() => zoom(1.5)}><ZoomIn size={17} /></button>
+        <button className="btn quiet" disabled={nothing} onClick={() => setCam(fit(world, dated, width))}><Maximize2 size={15} /> Fit all</button>
+        <div className="tl-settings" ref={settingsRef}>
+          <button className="btn quiet" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><CalendarCog size={15} /> Calendar</button>
+          {settings && <div className="menu tl-pop" role="dialog" aria-label="Calendar settings"><CalendarSettings world={world} /></div>}
+        </div>
+        <button className="btn primary" onClick={() => openForm()}><Plus size={15} /> Add event</button>
+      </header>
+
+      <div
+        className={'tl-chart' + (drag ? ' dragging' : '')} ref={chart}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); suppressClick.current = false } }}
+        onDoubleClick={(e) => { if (!nothing && !(e.target as Element).closest('[data-item], .tl-form')) openForm(e.clientX, e.clientY) }}
+      >
+        {nothing ? (
+          <div className="empty">
+            <h2>Nothing has a date yet</h2>
+            <p>Add an event here, or give any planet, person or empire a start year in its details. It will show up on this line.</p>
+            <button className="btn primary" onClick={() => openForm()}><Plus size={15} /> Add event</button>
+          </div>
+        ) : (
+          <>
+            <div className="tl-head" style={{ height: headH }}>
+              <div className="tl-gutter" />
+              <div className="tl-track" ref={track}>
+                {eraRows.list.map(({ era, row, until }) => {
+                  const a = sx(era.start), b = until === undefined ? width + 20 : sx(until)
+                  if (b < 0 || a > width) return null
+                  return (
+                    <div key={era.id} className="tl-era" title={`${era.name}, ${fmt(era.start)}${era.end === undefined ? ' onward' : ' to ' + fmt(era.end)}`}
+                      style={{ left: a, width: Math.max(3, b - a - 2), top: row * 22 + 3 }}>
+                      <span style={{ marginLeft: Math.max(0, Math.min(-a, b - a - textWidth(era.name) - 16)) }}>{era.name}</span>
+                    </div>
+                  )
+                })}
+                {ticks.filter((t) => sx(t) > 30 && sx(t) < width - 24 && (now === undefined || Math.abs(sx(t) - sx(now)) > 84))
+                  .map((t) => <span key={t} className="tl-tick" style={{ left: sx(t) }}>{fmt(t)}</span>)}
+                {now !== undefined && sx(now) >= 0 && sx(now) <= width && (
+                  <span className="tl-present" title="The present year of the story"
+                    style={{ left: Math.max(56, Math.min(width - 56, sx(now))) }}>Present, {fmt(now)}</span>
+                )}
+              </div>
+            </div>
+            <div className="tl-body" ref={body}>
+              <div className="tl-lanes">
+                {!packed.length && <p className="tl-none muted">Nothing has a start year yet. Double click to add an event.</p>}
+                {packed.map((lane) => (
+                  <section key={lane.key} className="tl-lane" style={{ height: lane.rows * ROW + 12 }} aria-label={lane.name}>
+                    <div className="tl-gutter"><TypeIcon type={lane.type} size={14} /><span title={lane.name}>{lane.name}</span></div>
+                    <div className="tl-track">
+                      {lane.items.map((p) => {
+                        const dragged = drag?.id === p.e.id
+                        const left = sx(dragged ? drag.year : p.e.start!)
+                        const right = left + p.w + (p.inside ? 0 : p.labelW + 20)
+                        if (right < -20 || left > width + 20) return null
+                        const color = entityType(p.e.type).color
+                        const pad = p.inside ? Math.max(8, Math.min(-left + 8, p.w - p.labelW - 8)) : 0
+                        const when = p.e.end !== undefined ? `${fmt(p.e.start!)} to ${fmt(p.e.end)}` : p.open ? `since ${fmt(p.e.start!)}` : fmt(p.e.start!)
+                        return (
+                          <button
+                            key={p.e.id} data-item={p.e.id} data-drag={p.e.type === 'event' ? p.e.id : undefined}
+                            className={`tl-item ${p.point ? 'point' : 'bar'}${p.open ? ' open' : ''}${p.inside ? ' inside' : ''}${selectedId === p.e.id ? ' selected' : ''}`}
+                            style={{ left: p.point ? left - 7 : left, top: p.row * ROW + 6, '--c': color } as CSSProperties}
+                            title={`${p.e.name}, ${when}${p.e.type === 'event' ? '. Drag to change the year.' : ''}`}
+                            aria-label={`${p.e.name}, ${entityType(p.e.type).label}, ${when}`}
+                            aria-pressed={selectedId === p.e.id}
+                            onClick={() => select(p.e.id)} onDoubleClick={() => reveal(p.e.id)} onKeyDown={(ev) => itemKey(ev, p.e)}
+                          >
+                            {p.point ? <i /> : <b style={{ width: p.w }} />}
+                            <span style={p.inside ? { left: pad, maxWidth: p.w - 12 } : { marginLeft: p.point ? 5 : p.w + 8 }}>{p.e.name}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </div>
+            <div className="tl-overlay" aria-hidden>
+              <div className="tl-track">
+                {ticks.map((t) => <i key={t} className="tl-grid" style={{ left: sx(t), top: headH - 6 }} />)}
+                {now !== undefined && sx(now) >= 0 && sx(now) <= width && <i className="tl-now" style={{ left: sx(now), top: headH - 3 }} />}
+              </div>
+            </div>
+          </>
+        )}
+        {adding && <AddEventForm key={`${adding.x}:${adding.year}`} at={adding} suffix={world.calendar.suffix} onAdd={addEvent} onClose={() => setAdding(null)} />}
+      </div>
+
+      {drag && <div className="tl-readout" style={{ left: drag.px + 14, top: drag.py - 34 }} role="status">{fmt(drag.year)}</div>}
+
+      {undated.length > 0 && <Undated world={world} list={undated} open={undatedOpen} toggle={() => setUndatedOpen(!undatedOpen)} />}
+    </div>
+  )
+}
+
+function layoutEras(eras: Era[]) {
+  const sorted = [...eras].sort((a, b) => a.start - b.start)
+  const ends: number[] = []
+  const list = sorted.map((era, i) => {
+    // An era with no end lasts until the next one starts.
+    const until = era.end ?? sorted.slice(i + 1).find((x) => x.start > era.start)?.start
+    let row = ends.findIndex((e) => e <= era.start)
+    if (row < 0) row = ends.length
+    ends[row] = until ?? Infinity
+    return { era, row, until }
+  })
+  return { list, rows: ends.length }
+}
+
+function AddEventForm({ at, suffix, onAdd, onClose }: { at: AddForm; suffix: string; onAdd: (name: string, year: number) => void; onClose: () => void }) {
+  const ref = useRef<HTMLFormElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState('')
+  const [year, setYear] = useState(String(at.year))
+  useDismiss(ref, onClose)
+  useEffect(() => { nameRef.current?.focus() }, [])
+  const y = parseYear(year)
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (name.trim() && y !== null) onAdd(name.trim(), y)
+  }
+  return (
+    <form className="tl-form" ref={ref} style={{ left: at.x, top: at.y }} onSubmit={submit} aria-label="Add event">
+      <label><span className="label">What happens</span>
+        <input className="input" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="The siege of Kessra" maxLength={200} /></label>
+      <label><span className="label">Year{suffix && ` (${suffix})`}</span>
+        <input className="input" value={year} onChange={(e) => setYear(e.target.value)} inputMode="numeric" /></label>
+      <div>
+        <button type="button" className="btn quiet" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!name.trim() || y === null}>Add event</button>
+      </div>
+    </form>
+  )
+}
+
+function Undated({ world, list, open, toggle }: { world: World; list: Entity[]; open: boolean; toggle: () => void }) {
+  function setYear(e: Entity, raw: string) {
+    const y = parseYear(raw)
+    if (y !== null) change([{ op: 'entity.update', id: e.id, patch: { start: y } }], `Dated “${e.name}” to ${yearText(world, y)}`)
+  }
+  return (
+    <section className="tl-undated">
+      <button className="tl-undated-head" aria-expanded={open} onClick={toggle}>
+        {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />} No date yet <span className="chip">{list.length}</span>
+      </button>
+      {open && (
+        <ul>
+          {list.slice(0, 200).map((e) => (
+            <li key={e.id}>
+              <button className="btn quiet" onClick={() => select(e.id)} onDoubleClick={() => reveal(e.id)}><TypeIcon type={e.type} size={14} /> <span>{e.name}</span></button>
+              <form onSubmit={(ev) => { ev.preventDefault(); setYear(e, new FormData(ev.currentTarget).get('year') as string) }}>
+                <input className="input" name="year" placeholder="Year" inputMode="numeric" aria-label={`Year for ${e.name}`} />
+                <button className="btn">Set</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

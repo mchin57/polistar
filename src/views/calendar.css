@@ -1,0 +1,4 @@
+.cal { display: flex; flex-direction: column; gap: 12px; }
+.cal fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cal-era { display: grid; grid-template-columns: minmax(0, 1fr) 78px 82px 32px; gap: 6px; width: 100%; align-items: center; }

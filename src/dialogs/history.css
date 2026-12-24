@@ -1,0 +1,4 @@
+.hist-who { flex: none; width: 46px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.hist-who.claude { color: var(--claude); }
+.hist-undone .dlg-grow, .hist-undone .hist-who, .hist-undone time { opacity: .5; }
+.hist-chip { margin-left: 8px; }

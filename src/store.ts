@@ -32,12 +32,14 @@ export interface State {
   offline: boolean
   /** Entities Claude just touched, for a brief highlight. */
   touched: Record<string, number>
+  /** Board item whose text or name is being typed. */
+  editing: string | null
   dialog: 'search' | 'history' | 'settings' | 'trash' | null
 }
 
 let state: State = {
   world: null, openId: 'root', mode: 'board', selectedId: null, selectedItems: [], focus: null,
-  toasts: [], saving: false, offline: false, touched: {}, dialog: null,
+  toasts: [], saving: false, offline: false, touched: {}, dialog: null, editing: null,
 }
 let server: World | null = null
 let pending: { changeId: string; ops: Op[]; at: string }[] = []
@@ -77,13 +79,13 @@ export async function openWorld(id: string): Promise<void> {
   server = w
   pending = []
   localStorage.setItem('orrery.world', id)
-  setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null })
+  setState({ world: w, openId: w.rootId, mode: 'board', selectedId: null, selectedItems: [], touched: {}, dialog: null, editing: null })
   listen(id)
 }
 export function closeWorld(): void {
   events?.close(); events = null; server = null; pending = []
   localStorage.removeItem('orrery.world')
-  setState({ world: null, selectedId: null, selectedItems: [], dialog: null })
+  setState({ world: null, selectedId: null, selectedItems: [], dialog: null, editing: null })
 }
 
 interface ChangeEvent { rev: number; patches: Patch[]; actor: Actor; label: string; clientId?: string; changeId?: string }
@@ -198,7 +200,7 @@ async function step(kind: 'undo' | 'redo'): Promise<void> {
 export function openEntity(id: string, mode?: Mode): void {
   if (!state.world || isTrashed(state.world, id)) return
   const m = mode ?? (state.mode === 'document' ? 'document' : 'board')
-  setState({ openId: id, mode: m, selectedId: null, selectedItems: [], dialog: null })
+  setState({ openId: id, mode: m, selectedId: null, selectedItems: [], dialog: null, editing: null })
 }
 /** Shows an entity where it lives: opens its parent's board and selects it. */
 export function reveal(id: string, mode?: Mode): void {

@@ -1,0 +1,14 @@
+.ck { max-width: 820px; margin: 0 auto; padding: 24px 24px 64px; }
+.ck header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.ck h1 { margin: 0 0 2px; font-size: 22px; font-weight: 600; }
+.ck-group { margin-top: 26px; }
+.ck-group h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; }
+.ck-group > p { margin-bottom: 8px; font-size: 13px; }
+.ck-group ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.ck-contradiction ul { border-left: 3px solid var(--danger); }
+.ck-group li { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; content-visibility: auto; contain-intrinsic-size: auto 49px; }
+.ck-group li + li { border-top: 1px solid var(--line); }
+.ck-group li.is-hidden .ck-text { color: var(--text-3); }
+.ck-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ck-actions { display: flex; flex: none; gap: 4px; }
+.ck-group > .btn { margin-top: 6px; }

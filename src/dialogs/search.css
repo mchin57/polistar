@@ -1,0 +1,17 @@
+.search-top { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.search-top input { flex: 1; min-width: 0; height: 50px; padding: 0; border: 0; outline: 0; background: none; font-size: 16px; color: var(--text); }
+.search-head { padding: 8px 16px 0; font-size: 12px; color: var(--text-3); }
+.search-list { flex: 0 1 auto; min-height: 0; max-height: 440px; overflow: auto; margin: 0; padding: 6px; list-style: none; }
+.search-list li { display: flex; gap: 11px; padding: 7px 10px; border-radius: var(--r-m); cursor: pointer; scroll-margin: 6px; }
+.search-list li > svg { margin-top: 2px; flex: none; }
+.search-list li > div { flex: 1; min-width: 0; }
+.search-list li[aria-selected='true'] { background: var(--hover); }
+.search-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.search-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-name mark { background: var(--accent-soft); color: var(--accent); border-radius: 2px; }
+.search-path { flex: 1; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--text-3); }
+.search-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
+.search-none { padding: 0 16px 14px; }
+.search-foot { flex: none; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; }
+.search-foot kbd { margin: 0 3px 0 10px; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r-s); font: inherit; color: var(--text-2); }
+.search-foot kbd:first-child { margin-left: 0; }

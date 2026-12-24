@@ -1,0 +1,7 @@
+.dlg-head-actions { display: flex; align-items: center; gap: 6px; }
+.dlg-pad { padding: 0 18px 18px; }
+.dlg-list { margin: 0; padding: 0 0 8px; list-style: none; }
+.dlg-list li { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-top: 1px solid var(--line); }
+.dlg-grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dlg-sub { display: block; font-size: 12px; color: var(--text-3); }
+.dlg-close { order: 1; }
