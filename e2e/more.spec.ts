@@ -181,3 +181,15 @@ test('timeline by place: the left side shows the whole tree', async ({ page }) =
   expect(await x(1)).toBeGreaterThan(await x(0))
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
 })
+
+test('an economy: from the Add menu, with its own details', async ({ page }) => {
+  await fresh(page)
+  await page.locator('.react-flow__pane').dblclick({ position: { x: 300, y: 250 } })
+  await expect(page.getByRole('button', { name: 'Economy', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await add(page, 'econ', 'The Salt Exchange', 300, 250)
+  await expect(page.getByLabel('Money', { exact: true })).toBeVisible()
+  await saved(page)
+  await page.reload()
+  await expect(node(page, 'The Salt Exchange').locator('svg').first()).toBeVisible()
+})

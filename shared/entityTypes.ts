@@ -37,7 +37,7 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'world', label: 'World', plural: 'Worlds', group: 'Space', icon: 'Orbit', color: '#c9c4dc', view: 'card', background: 'stars', art: 'galaxy',
     fields: [f('premise', 'Premise', 'The one-line pitch'), f('tone', 'Tone', 'Hopeful, bleak, pulpy, strange'), f('hardness', 'Science', 'Hard, soft, or somewhere between')],
     prompts: ['What is the one thing about this world that is not true of ours?', 'Who has power, and what are they afraid of losing?', 'What does everyone here believe that is wrong?'],
-    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'species', 'era', 'event', 'story', 'chapter'],
+    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'economy', 'species', 'era', 'event', 'story', 'chapter'],
   },
   {
     key: 'galaxy', label: 'Galaxy', plural: 'Galaxies', group: 'Space', icon: 'Galaxy', color: '#a99be8', view: 'token', background: 'stars', art: 'galaxy',
@@ -49,7 +49,7 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'region', label: 'Region', plural: 'Regions', group: 'Space', icon: 'Hexagon', color: '#7fa8f0', view: 'card', background: 'stars', art: 'nebula',
     fields: [f('control', 'Controlled by', 'One power, several, or nobody'), f('importance', 'Why it matters', 'Trade, resources, history'), f('danger', 'Dangers', 'What do pilots warn each other about?')],
     prompts: ['What do people from here call it, and what do outsiders call it?', 'Who is fighting over it?'],
-    inside: ['system', 'station', 'phenomenon', 'faction'],
+    inside: ['system', 'station', 'phenomenon', 'faction', 'economy'],
   },
   {
     key: 'system', label: 'Star system', plural: 'Star systems', group: 'Space', icon: 'Sun', color: '#f2b84b', view: 'token', background: 'stars', art: 'system',
@@ -66,7 +66,7 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'planet', label: 'Planet', plural: 'Planets', group: 'Space', icon: 'Globe', color: '#5fb8a6', view: 'token', background: 'stars', art: 'planet',
     fields: [f('climate', 'Climate', 'What is the weather trying to do to you?'), f('gravity', 'Gravity', '1.0 g is Earth'), f('atmosphere', 'Air', 'Breathable, toxic, none'), f('day', 'Day length', '26 hours'), f('population', 'Population', 'How many, and who'), f('government', 'Government', 'Who is in charge?'), f('exports', 'Known for', 'What does everyone else want from it?')],
     prompts: ['What does it smell like when the airlock opens?', 'Who lives well here, and who pays for it?', 'What is buried under the oldest city?'],
-    inside: ['moon', 'settlement', 'location', 'species', 'faction', 'character'],
+    inside: ['moon', 'settlement', 'location', 'species', 'faction', 'economy', 'character'],
   },
   {
     key: 'moon', label: 'Moon', plural: 'Moons', group: 'Space', icon: 'Moon', color: '#a3abb8', view: 'token', background: 'stars', art: 'planet',
@@ -97,12 +97,18 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'empire', label: 'Empire', plural: 'Empires', group: 'Powers', icon: 'Crown', color: '#e0604c', view: 'card', background: 'plain', art: 'emblem',
     fields: [f('government', 'Government', 'Throne, senate, algorithm'), f('ruler', 'Ruler', 'Who, and how did they get there?'), f('capital', 'Capital', 'Where power sits'), f('territory', 'Territory', 'How many worlds?'), f('ideology', 'Believes', 'What do they say they stand for?'), f('strength', 'Strength', 'Fleet, money, faith, secrets'), f('weakness', 'Weakness', 'What would bring it down?')],
     prompts: ['How does an ordinary citizen meet the state?', 'What does it do to people who leave?', 'What is it lying about?'],
-    inside: ['faction', 'system', 'planet', 'character', 'ship', 'event'],
+    inside: ['faction', 'economy', 'system', 'planet', 'character', 'ship', 'event'],
   },
   {
     key: 'faction', label: 'Faction', plural: 'Factions', group: 'Powers', icon: 'Flag', color: '#ef8a5b', view: 'card', background: 'plain', art: 'emblem',
     fields: [f('goal', 'Wants', 'In one sentence'), f('leader', 'Led by', 'Name or council'), f('methods', 'Methods', 'What will they do, and never do?'), f('base', 'Based at', 'Where to find them'), f('members', 'Members', 'Who joins, and why?')],
     prompts: ['Who funds them?', 'Where does the group disagree with itself?'], inside: ['faction', 'character', 'ship', 'location'],
+  },
+  {
+    key: 'economy', label: 'Economy', plural: 'Economies', group: 'Powers', icon: 'Coins', color: '#d4b04a', view: 'card', background: 'plain', art: 'glyph',
+    fields: [f('currency', 'Money', 'Coin, credit, favours, water'), f('system', 'How it works', 'Open market, guilds, state plan, gifts'), f('produces', 'Produces', 'What does it make more of than it needs?'), f('lacks', 'Runs short of', 'What must it bring in from elsewhere?'), f('partners', 'Trades with', 'And who is cut off?'), f('control', 'Controlled by', 'Who sets the prices?'), f('labour', 'Who does the work', 'Paid, owned, automated'), f('wealth', 'Rich and poor', 'How far apart are they?')],
+    prompts: ['What does a day of work buy?', 'What is sold here that should not be?', 'What would make it all collapse?'],
+    inside: ['faction', 'settlement', 'station', 'technology', 'event'],
   },
   {
     key: 'species', label: 'Species', plural: 'Species', group: 'Life', icon: 'Dna', color: '#7cc36a', view: 'card', background: 'plain', art: 'glyph',

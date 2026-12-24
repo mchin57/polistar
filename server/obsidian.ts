@@ -53,6 +53,7 @@ const WORDS: Record<string, string> = {
   location: 'location', place: 'location', landmark: 'location', building: 'location', setting: 'location',
   empire: 'empire', nation: 'empire', country: 'empire', kingdom: 'empire', government: 'empire',
   faction: 'faction', organization: 'faction', organisation: 'faction', guild: 'faction', corporation: 'faction', company: 'faction', group: 'faction', clan: 'faction',
+  economy: 'economy', currency: 'economy', market: 'economy',
   species: 'species', race: 'species', alien: 'species', creature: 'species', monster: 'species', animal: 'species',
   culture: 'culture', religion: 'culture', language: 'culture', character: 'character', npc: 'character', pc: 'character', person: 'character', protagonist: 'character', antagonist: 'character', villain: 'character',
   ship: 'ship', starship: 'ship', spaceship: 'ship', vessel: 'ship', vehicle: 'ship', technology: 'technology', tech: 'technology',

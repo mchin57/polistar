@@ -69,6 +69,7 @@ const FAMILY: string[][] = [
 const POWER_KINDS = words('Accord Ascendancy Assembly Commonwealth Compact Concord Consulate Dominion Hegemony League Mandate Protectorate Regency Republic Syndicate Throne Tribunate Union')
 const GROUP_ADJ = words('Ashen Blind Borrowed Broken Crooked Even First Gilded Honest Hidden Last Lawful Patient Plain Quiet Second Silent Sleepless Sworn Unpaid')
 const GROUP_NOUN = words('Anchor Bell Chain Circle Compass Door Furrow Hand Hour Key Lamp Ledger Mirror Needle Oar Salt Scale Thread Tide Wheel')
+const ECONOMY_KINDS = words('Commons Economy Exchange Ledger Market Trade')
 const GROUP_KIND = words('Brotherhood Bureau Chapter Collective Company Cooperative Guild Institute Lodge Order Society Union')
 
 const SHIP_ADJ = words('Borrowed Careful Common Deliberate Distant Early Eleventh Forgiving Gentle Honest Idle Late Modest Narrow Ordinary Patient Persistent Reasonable Second Slow Sudden Unlikely Unwritten Weathered')
@@ -140,6 +141,8 @@ export function suggestName(type: string, random: () => number = Math.random): s
       return x < 0.75 ? `${adjective(r)} ${pick(r, POWER_KINDS)}` : `${pick(r, POWER_KINDS)} of ${word(r)}`
     case 'faction':
       return x < 0.55 ? `The ${pick(r, GROUP_ADJ)} ${pick(r, GROUP_NOUN)}` : x < 0.8 ? `${pick(r, GROUP_KIND)} of the ${pick(r, GROUP_NOUN)}` : `${word(r, 0.2)} ${pick(r, GROUP_KIND)}`
+    case 'economy':
+      return x < 0.6 ? `The ${adjective(r)} ${pick(r, ECONOMY_KINDS)}` : `The ${pick(r, GROUP_ADJ)} ${pick(r, ECONOMY_KINDS)}`
     case 'species':
     case 'culture': {
       if (x < 0.15) return `The ${pick(r, PEOPLE_PLAIN)}`

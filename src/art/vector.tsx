@@ -142,6 +142,10 @@ function Glyph({ art }: { art: Art }) {
       const sand = 18 + r() * 34
       return <><rect x="44" y="20" width="112" height="15" rx="4" fill={c} /><rect x="44" y="165" width="112" height="15" rx="4" fill={c} /><path d="M58 35h84c0 38-32 48-32 65s32 27 32 65H58c0-38 32-48 32-65S58 73 58 35z" fill={dark} /><path d="M72 62h56c-7 17-22 24-28 34-6-10-21-17-28-34z" fill={mid} /><path d={`M62 165q8-${sand} 38-${sand}t38 ${sand}z`} fill={lite} /><path d="M100 94v50" stroke={lite} strokeWidth="4" /></>
     }
+    case 'economy': {
+      const stacks = [44, 100, 156].map((x) => ({ x, n: 2 + Math.floor(r() * 7) }))
+      return <>{stacks.map((s) => Array.from({ length: s.n }, (_, i) => <g key={`${s.x}-${i}`}><path d={`M${s.x - 25} ${160 - i * 15}v11a25 9 0 0 0 50 0v-11z`} fill={mid} stroke={dark} strokeWidth="2" /><ellipse cx={s.x} cy={160 - i * 15} rx="25" ry="9" fill={i === s.n - 1 ? lite : c} stroke={dark} strokeWidth="2" /></g>))}</>
+    }
     case 'culture': { const n = 6 + Math.floor(r() * 3); return <>{around(n, (a, i) => <g key={a} transform={`rotate(${a} 100 100)`}><ellipse cx="100" cy="50" rx="16" ry="34" fill={i % 2 ? c : mid} stroke={dark} strokeWidth="4" /><circle cx="100" cy="42" r="5" fill={lite} /></g>)}<circle cx="100" cy="100" r="22" fill={dark} /><circle cx="100" cy="100" r="12" fill={lite} /></> }
     case 'story': return <><path d="M100 54Q70 34 26 42v110q44-8 74 12z" fill={mid} /><path d="M100 54q30-20 74-12v110q-44-8-74 12z" fill={c} />{[0, 1, 2, 3].map((i) => <g key={i} stroke={dark} strokeWidth="4" fill="none"><path d={`M42 ${66 + i * 18}q26-3 44 7`} stroke={lite} /><path d={`M158 ${66 + i * 18}q-26-3-44 7`} /></g>)}</>
     case 'scene': return <><rect x="26" y="70" width="148" height="96" fill={dark} /><path d="M26 70h148V50H26z" fill={c} />{[0, 1, 2, 3].map((i) => <path key={i} d={`M${34 + i * 38} 70l14-20h16l-14 20z`} fill={dark} />)}<path d="M36 156l38-46 24 28 20-20 46 38z" fill={mid} /><circle cx="140" cy="98" r="11" fill="#ffe2a8" /></>
