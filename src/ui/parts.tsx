@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
   BookOpen, Building2, CalendarClock, Clapperboard, Cpu, Crown, Dna, Drama, FileText, Flag, Folder, Gem, Globe, Hexagon,
-  MapPin, Moon, Orbit, Rocket, Satellite, ScrollText, Sparkles, Sun, Tornado, UserRound,
+  Hourglass, MapPin, Moon, Orbit, Rocket, Satellite, ScrollText, Sparkles, Sun, Tornado, UserRound,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { entityType } from '../../shared/entityTypes.ts'
 
 const ICONS: Record<string, LucideIcon> = {
   BookOpen, Building2, CalendarClock, Clapperboard, Cpu, Crown, Dna, Drama, FileText, Flag, Folder, Gem, Globe, Hexagon,
-  MapPin, Moon, Orbit, Rocket, Satellite, ScrollText, Sparkles, Sun, Galaxy: Tornado, UserRound,
+  Hourglass, MapPin, Moon, Orbit, Rocket, Satellite, ScrollText, Sparkles, Sun, Galaxy: Tornado, UserRound,
 }
 
 /** The icon for an entity type, in that type's colour. */

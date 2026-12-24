@@ -14,7 +14,7 @@ import { copyOf, duplicateOps, pasteOps, pieceOps, sizeOf, topOf } from '../shar
 import type { MyAsset } from '../shared/piece.ts'
 import { shelfPath, shelfTree } from '../shared/shelf.ts'
 import type { ShelfNode } from '../shared/shelf.ts'
-import { childrenOf, homeItem, isTrashed, newId, pathOf, subtreeIds } from '../shared/ops.ts'
+import { childrenOf, homeItem, isTrashed, pathOf, subtreeIds } from '../shared/ops.ts'
 import type { LooseOp } from '../shared/ops.ts'
 import { backlinks, findEntity, search } from '../shared/text.ts'
 import type { Entity, HistoryEntry, ViewState, World, WorldInfo } from '../shared/types.ts'
@@ -45,8 +45,6 @@ const HELP: Record<string, string> = {
   use: 'use <asset-id> [--in entity] [--name n] [--x n --y n]  —  put a library asset into the world',
   set: 'set <entity> [--name n] [--type t] [same options as add]\n    --field key=   removes a field. --tag replaces all tags (--tag "" clears). --start "" or --end "" removes a date.',
   eras: 'eras  —  the named stretches of history along the top of the timeline',
-  era: 'era <name> [--start n] [--end n|none] [--name new]  —  add an era, or change the one with that name',
-  'remove-era': 'remove-era <name>',
   move: 'move <entity> <new parent> [--x n --y n]',
   copy: 'copy <entity> [--into e]  —  a copy with everything inside it, next to the original or inside another entity',
   delete: 'delete <entity>  —  to the trash, with everything inside it',
@@ -73,7 +71,7 @@ const COMMON = 'Every command takes --world <id|name> and --json. Changing comma
 const EDIT = ['summary', 'status', 'field', 'tag', 'start', 'end', 'doc', 'doc-file', 'x', 'y', 'view', 'label']
 const ALLOWED: Record<string, string[]> = {
   status: [], worlds: [], 'new-world': ['example'], tree: ['depth'], show: [], search: [], types: [], library: [], 'library-show': [],
-  'save-asset': ['name'], copy: ['into', 'label'], eras: [], era: ['start', 'end', 'name', 'label'], 'remove-era': ['label'], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
+  'save-asset': ['name'], copy: ['into', 'label'], eras: [], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
   place: ['under', 'loose', 'before', 'label'], 'rename-book': ['label'], 'remove-book': ['label'],
   vaults: [], 'import-vault': ['name', 'dry-run', 'types'],
   add: [...EDIT, 'in', 'under'], use: ['in', 'name', 'x', 'y', 'label'], set: [...EDIT, 'name', 'type'], move: ['x', 'y', 'label'],
@@ -587,25 +585,9 @@ async function run(): Promise<void> {
       const r = await change(w, [{ op: 'entity.move', id: e.id, parentId: to.id, x: optNumber('x'), y: optNumber('y') }], `Moved ${e.name} into ${to.name}`)
       return done(w, r, `Moved ${named(w, e.id)} into ${named(w, to.id)}.`)
     }
-    case 'eras':
-      return print(w.calendar.eras, () => w.calendar.eras.map((x) => `${x.name}: ${yearText(w, x.start)} to ${x.end === undefined ? 'the next era' : yearText(w, x.end)}`).join('\n') || 'No eras yet. Add one with: era "The Long Regency" --start 140 --end 350')
-    case 'era': {
-      const name = arg(0, 'the name of an era'), eras = w.calendar.eras
-      const old = eras.find((x) => x.name.toLowerCase() === name.toLowerCase())
-      const start = optNumber('start') ?? old?.start
-      if (start === undefined) throw new Fail('A new era needs --start <year>.')
-      const end = opt('end') === 'none' ? undefined : optNumber('end') ?? old?.end
-      if (end !== undefined && end <= start) throw new Fail('An era has to end after it starts.')
-      const next = { id: old?.id ?? newId('era'), name: opt('name') ?? old?.name ?? name, start, ...(end !== undefined && { end }) }
-      const r = await change(w, [{ op: 'world.update', calendar: { eras: old ? eras.map((x) => (x === old ? next : x)) : [...eras, next] } }], `${old ? 'Changed' : 'Added'} the era ${next.name}`)
-      return done(w, r, `${old ? 'Changed' : 'Added'} the era ${next.name}.`)
-    }
-    case 'remove-era': {
-      const name = arg(0, 'the name of an era')
-      const old = w.calendar.eras.find((x) => x.name.toLowerCase() === name.toLowerCase())
-      if (!old) throw new Fail(`There is no era called "${name}".${w.calendar.eras.length ? ` There are: ${w.calendar.eras.map((x) => x.name).join(', ')}.` : ''}`)
-      const r = await change(w, [{ op: 'world.update', calendar: { eras: w.calendar.eras.filter((x) => x !== old) } }], `Removed the era ${old.name}`)
-      return done(w, r, `Removed the era ${old.name}.`)
+    case 'eras': {
+      const list = Object.values(w.entities).filter((x) => x.type === 'era' && !isTrashed(w, x.id)).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity))
+      return print(list, () => list.map((x) => `${x.name}: ${x.start === undefined ? 'no years yet' : `${yearText(w, x.start)} to ${x.end === undefined ? 'the next era' : yearText(w, x.end)}`}  ${x.id}`).join('\n') || 'No eras yet. Add one with: add era "The Long Regency" --start 140 --end 350')
     }
     case 'copy': {
       const e = entity(w, arg(0, 'an entity'))

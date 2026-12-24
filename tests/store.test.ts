@@ -126,6 +126,41 @@ describe('store', () => {
     expect(store.list()).toHaveLength(1)
   })
 
+  it('turns the eras of an older world into things, once, and keeps the rest of its history', async () => {
+    const id = await seeded()
+    store.flush()
+    const eras = [{ id: 'era-1', name: 'Dawn', start: -20, end: 0 }, { id: 'era-2', name: 'Dusk', start: 0 }]
+    const raw = JSON.parse(fs.readFileSync(file(id, 'world.json'), 'utf8'))
+    raw.calendar.eras = eras
+    fs.writeFileSync(file(id, 'world.json'), JSON.stringify(raw))
+    const history = JSON.parse(fs.readFileSync(file(id, 'history.json'), 'utf8'))
+    const at = new Date().toISOString()
+    history.push({ rev: raw.rev, actor: 'you', label: 'Added an era', at, undone: false, size: 1, patches: [{ op: 'replace', path: ['calendar', 'eras'], value: eras }], inverse: [{ op: 'replace', path: ['calendar', 'eras'], value: [] }] })
+    fs.writeFileSync(file(id, 'history.json'), JSON.stringify(history))
+
+    store = new WorldStore(dir)
+    const found = () => Object.values(store.get(id).entities).filter((e) => e.type === 'era')
+    expect(found()).toMatchObject([{ name: 'Dawn', start: -20, end: 0, parentId: 'root' }, { name: 'Dusk', start: 0 }])
+    expect(found()[1].end).toBeUndefined()
+    expect(store.get(id).calendar.eras).toEqual([])
+    const before = store.get(id)
+    reopen()
+    expect(store.get(id)).toEqual(before)
+    const kept = fs.readdirSync(file(id, 'backups'))
+    expect(JSON.parse(strFromU8(unzipSync(fs.readFileSync(file(id, 'backups', kept.sort().at(-1)!)))['world.json'])).calendar.eras).toEqual(eras)
+
+    expect(store.undo(id, 'you').label).toBe('Add')
+    expect(store.get(id).entities.a).toBeUndefined()
+    expect(found()).toHaveLength(2)
+    store.redo(id, 'you')
+    expect(store.get(id).entities.a.name).toBe('Alpha')
+
+    const old = { ...store.get(id), calendar: { suffix: '', eras } }
+    const brought = store.import(zipSync({ 'world.json': strToU8(JSON.stringify(old)) }))
+    expect(store.get(brought.id).calendar.eras).toEqual([])
+    expect(Object.values(store.get(brought.id).entities).filter((e) => e.type === 'era')).toHaveLength(4)
+  })
+
   it('refuses a zip that claims to be enormous', () => {
     // Deflate cannot grow more than about 1032 times (fflate refuses that itself), so the entry has to be sizeable.
     const zip = zipSync({ 'world.json': randomBytes(700_000) })

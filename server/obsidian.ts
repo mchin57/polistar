@@ -57,7 +57,7 @@ const WORDS: Record<string, string> = {
   culture: 'culture', religion: 'culture', language: 'culture', character: 'character', npc: 'character', pc: 'character', person: 'character', protagonist: 'character', antagonist: 'character', villain: 'character',
   ship: 'ship', starship: 'ship', spaceship: 'ship', vessel: 'ship', vehicle: 'ship', technology: 'technology', tech: 'technology',
   artifact: 'artifact', artefact: 'artifact', item: 'artifact', object: 'artifact', relic: 'artifact', weapon: 'artifact',
-  event: 'event', battle: 'event', war: 'event', story: 'story', plot: 'story', arc: 'story', quest: 'story', storyline: 'story', scene: 'scene', chapter: 'chapter', note: 'note', page: 'note',
+  era: 'era', age: 'era', epoch: 'era', period: 'era', event: 'event', battle: 'event', war: 'event', story: 'story', plot: 'story', arc: 'story', quest: 'story', storyline: 'story', scene: 'scene', chapter: 'chapter', note: 'note', page: 'note',
 }
 const PLURALS: Record<string, string> = { people: 'character', nebulae: 'phenomenon', phenomena: 'phenomenon', species: 'species' }
 for (const [w, type] of Object.entries(WORDS)) {

@@ -116,6 +116,7 @@ export interface Folder {
   order: number
 }
 
+/** How eras were kept before they became things of their own. Turned into entities when a world is loaded. */
 export interface Era { id: string; name: string; start: number; end?: number }
 
 export interface Calendar {
@@ -123,6 +124,7 @@ export interface Calendar {
   suffix: string
   /** The story's present year. */
   now?: number
+  /** Always empty now; see `Era`. */
   eras: Era[]
 }
 

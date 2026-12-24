@@ -155,6 +155,8 @@ export function suggestName(type: string, random: () => number = Math.random): s
       return x < 0.6 ? `The ${pick(r, ARTIFACT_NOUN)} of ${word(r)}` : `The ${pick(r, GROUP_ADJ)} ${pick(r, ARTIFACT_NOUN)}`
     case 'event':
       return x < 0.6 ? `The ${word(r, 0.2)} ${pick(r, EVENT_KINDS)}` : `The ${pick(r, EVENT_KINDS)} of ${pick(r, TIMES)}`
+    case 'era':
+      return x < 0.6 ? `The ${pick(r, GROUP_ADJ)} Age` : `The Age of ${word(r)}`
     case 'story':
       return x < 0.5 ? `The ${pick(r, STORY_NOUN)} ${pick(r, STORY_OF)}` : `The ${pick(r, GROUP_ADJ)} ${pick(r, STORY_NOUN)}`
     default:

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { applyPatches, enablePatches, produce, produceWithPatches, setAutoFreeze } from 'immer'
 import type { Patch } from 'immer'
-import { applyOps, blankWorld, isTrashed, OpError, prepareOps } from '../shared/ops.ts'
+import { applyOps, blankWorld, convertEras, isTrashed, OpError, prepareOps } from '../shared/ops.ts'
 import type { LooseOp, Op } from '../shared/ops.ts'
 import type { Actor, HistoryEntry, World, WorldInfo } from '../shared/types.ts'
 import { ASSET, imageType, MAX_ASSET, readJson, retry, slug, StoreError, validId, writeAtomic } from './files.ts'
@@ -133,8 +133,17 @@ export class WorldStore {
         lastBackup = Math.max(lastBackup, fs.statSync(path.join(dir, 'backups', f)).mtimeMs)
       }
     } catch { /* none yet */ }
-    const loaded: Loaded = { world: produce(world, () => {}), history, updatedAt, docs, dirty: false, lastBackup }
+    const converted = convertEras(world, updatedAt)
+    if (converted) {
+      world.rev++
+      // Undoing an old change must not bring back an era in the old form.
+      const keep = (list: Patch[]) => list.filter((p) => !(p.path[0] === 'calendar' && p.path[1] === 'eras'))
+      history = history.map((h) => ({ ...h, patches: keep(h.patches), inverse: keep(h.inverse) })).filter((h) => h.patches.length || h.inverse.length)
+      lastBackup = 0 // keep a copy of the world as it was
+    }
+    const loaded: Loaded = { world: produce(world, () => {}), history, updatedAt, docs, dirty: converted, lastBackup }
     this.cache.set(id, loaded)
+    if (converted) this.schedule(id, loaded, SAVE_DELAY)
     return loaded
   }
 
@@ -456,6 +465,7 @@ export class WorldStore {
     let raw: unknown
     try { raw = JSON.parse(strFromU8(files['world.json'])) } catch { throw new StoreError(422, 'world.json in this zip is damaged.') }
     const world = validateWorld(raw)
+    convertEras(world, new Date().toISOString())
     delete (world as World & { updatedAt?: string }).updatedAt
     const assets = Object.entries(files).filter(([n]) => n.startsWith('assets/'))
     for (const [name, data] of assets) {

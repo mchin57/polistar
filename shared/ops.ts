@@ -10,7 +10,7 @@ import { entityType, defaultArt } from './entityTypes.ts'
 import { DEFAULT_SIZE, findSpot } from './layout.ts'
 import { onShelfUnder, shelfParent, shelfSiblings } from './shelf.ts'
 import type {
-  Art, Board, BoardBackground, BoardItem, BoardLink, Calendar, Entity, EntityView, Folder, Relation, Status, World,
+  Art, Board, BoardBackground, BoardItem, BoardLink, Entity, EntityView, Folder, Relation, Status, World,
 } from './types.ts'
 
 export type EntityPatch = Partial<Pick<Entity, 'type' | 'name' | 'summary' | 'status' | 'tags' | 'order'>> & {
@@ -63,7 +63,7 @@ export type Op =
    * or with null in no book. Goes last unless `before` names one already there. Does not move it on the map.
    */
   | { op: 'shelf.place'; id: string; parentId: string | null; before?: string | null }
-  | { op: 'world.update'; name?: string; calendar?: Partial<Omit<Calendar, 'now'>> & { now?: number | null } }
+  | { op: 'world.update'; name?: string; calendar?: { suffix?: string; now?: number | null } }
 
 export class OpError extends Error {}
 
@@ -112,6 +112,17 @@ export function prepareOps(input: LooseOp[]): Op[] {
     if (typeof op.doc === 'string') op.doc = inText(op.doc)
   }
   return ops
+}
+
+/** Makes a thing of every era of an older world, with the same name and years. True when there were any. */
+export function convertEras(w: World, at: string): boolean {
+  const old = w.calendar.eras
+  if (!old.length) return false
+  applyOps(w, prepareOps(old.map((x) => ({
+    op: 'entity.create', parentId: w.rootId, type: 'era', name: x.name.trim() || 'Era', start: x.start, ...(x.end !== undefined && { end: x.end }),
+  }))), at)
+  w.calendar.eras = []
+  return true
 }
 
 export function emptyBoard(background: BoardBackground = 'stars'): Board {
@@ -547,12 +558,7 @@ function applyOne(w: World, o: Op, at: string): void {
         if (c.suffix !== undefined) w.calendar.suffix = text(c.suffix, 'Suffix', 20)
         if (c.now === null) delete w.calendar.now
         else if (c.now !== undefined) w.calendar.now = num(c.now, 'now')
-        if (c.eras) {
-          w.calendar.eras = c.eras.map((x, n) => ({
-            id: x.id || `era-${n + 1}`, name: text(x.name, 'Era name', 100), start: num(x.start, 'Era start'),
-            ...(x.end !== undefined && x.end !== null && { end: num(x.end, 'Era end') }),
-          })).sort((a, b) => a.start - b.start)
-        }
+        if ('eras' in c) throw new OpError('An era is a thing of its own now: use entity.create with type "era", start and end.')
       }
       return
     }

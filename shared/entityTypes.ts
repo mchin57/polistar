@@ -37,7 +37,7 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'world', label: 'World', plural: 'Worlds', group: 'Space', icon: 'Orbit', color: '#c9c4dc', view: 'card', background: 'stars', art: 'galaxy',
     fields: [f('premise', 'Premise', 'The one-line pitch'), f('tone', 'Tone', 'Hopeful, bleak, pulpy, strange'), f('hardness', 'Science', 'Hard, soft, or somewhere between')],
     prompts: ['What is the one thing about this world that is not true of ours?', 'Who has power, and what are they afraid of losing?', 'What does everyone here believe that is wrong?'],
-    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'species', 'event', 'story', 'chapter'],
+    inside: ['galaxy', 'region', 'system', 'empire', 'faction', 'species', 'era', 'event', 'story', 'chapter'],
   },
   {
     key: 'galaxy', label: 'Galaxy', plural: 'Galaxies', group: 'Space', icon: 'Galaxy', color: '#a99be8', view: 'token', background: 'stars', art: 'galaxy',
@@ -138,6 +138,11 @@ export const ENTITY_TYPES: EntityType[] = [
     key: 'event', label: 'Event', plural: 'Events', group: 'Story', icon: 'CalendarClock', color: '#e8c05f', view: 'card', background: 'plain', art: 'glyph',
     fields: [f('cause', 'Cause', 'What set it off?'), f('outcome', 'Outcome', 'Who won, what broke'), f('remembered', 'Remembered as', 'By the winners, by the losers')],
     prompts: ['What would be different if this had never happened?'], inside: ['event', 'character'],
+  },
+  {
+    key: 'era', label: 'Era', plural: 'Eras', group: 'Story', icon: 'Hourglass', color: '#8fb0d9', view: 'card', background: 'plain', art: 'glyph',
+    fields: [f('theme', 'Theme', 'What is this time about?'), f('mood', 'Mood', 'Hopeful, paranoid, exhausted'), f('power', 'Who holds power', 'And who is about to'), f('life', 'Everyday life', 'What does an ordinary day look like?'), f('turning', 'How it ends', 'What closes the door on it?')],
+    prompts: ['What did people then take for granted that nobody would now?', 'What do later ages get wrong about it?', 'What would someone from the era before find most shocking?'], inside: ['event', 'character', 'empire', 'story'],
   },
   {
     key: 'story', label: 'Story', plural: 'Stories', group: 'Story', icon: 'BookOpen', color: '#f0a35e', view: 'card', background: 'plain', art: 'glyph',

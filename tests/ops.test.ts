@@ -47,7 +47,7 @@ describe('every op', () => {
       { op: 'relation.update', id: '$r', patch: { kind: 'allied', start: null, note: 'peace' } },
       { op: 'board.update', boardId: 'a', image: 'abc.png' },
       { op: 'board.update', boardId: 'a', background: 'grid' },
-      { op: 'world.update', name: 'Renamed', calendar: { suffix: 'AE', now: 9, eras: [{ id: '', name: 'Dawn', start: 0 }] } },
+      { op: 'world.update', name: 'Renamed', calendar: { suffix: 'AE', now: 9 } },
     ])
     expect(w.entities.a).toMatchObject({ name: 'Aleph', tags: ['t'], fields: {}, doc: 'one\n\ntwo', docRev: 2 })
     expect(Object.values(w.relations)[0]).toMatchObject({ kind: 'allied', note: 'peace' })

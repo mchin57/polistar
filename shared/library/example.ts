@@ -31,11 +31,6 @@ export function exampleOps(): LooseOp[] {
       op: 'world.update',
       calendar: {
         suffix: 'TR', now: 412,
-        eras: [
-          { id: 'crossing', name: 'The Crossing', start: 0, end: 141 },
-          { id: 'regency', name: 'The Long Regency', start: 141, end: 351 },
-          { id: 'shifted', name: 'The Shifted Years', start: 351 },
-        ],
       },
     },
     {
@@ -346,6 +341,26 @@ One of the six got off on the way. The other five are clear that this is what ha
     note('$corrow', 290, 20, 'If a lamp holds the river in place, what was number thirty-two for?', 'violet'),
 
     // ---------- history ----------
+    thing('crossing', '$history', {
+      type: 'era', name: 'The Crossing', status: 'canon', x: 0, y: -540, start: 0, end: 141, art: { kind: 'glyph', variant: 'era', seed: 0, color: '#6fc7d8' },
+      summary: 'A century and a half of people learning where the river goes by not coming back from where it does not.',
+      fields: { theme: 'Trust, and what it costs to be first', mood: 'Bright, reckless, short of blankets', power: 'Whoever owned a ship', turning: 'A monarchy runs out of heirs' },
+    }),
+    thing('long-regency', '$history', {
+      type: 'era', name: 'The Long Regency', status: 'canon', x: 290, y: -540, start: 141, end: 351, art: { kind: 'glyph', variant: 'era', seed: 141, color: '#d9694f' },
+      summary: 'Two centuries of a temporary government doing nothing permanent, very thoroughly.',
+      fields: { theme: 'How a stopgap becomes the way things are', mood: 'Orderly, polite, faintly embarrassed', power: 'The Regency, until further notice', turning: 'The river moves' },
+      doc: `Nobody alive in these years thought of them as an age. They were waiting for one to begin.
+
+The lamps were lit, the harbour tax went up, and every form had a line at the bottom for the monarch to sign. It was left blank. Children learned to leave it blank neatly.
+
+It ended in one night, with [the Shift](world:$shift).`,
+    }),
+    thing('shifted', '$history', {
+      type: 'era', name: 'The Shifted Years', status: 'draft', x: 580, y: -540, start: 351, art: { kind: 'glyph', variant: 'era', seed: 351, color: '#b9a3e3' },
+      summary: 'Everything is eleven light years from where the maps say. Some people have done very well out of it.',
+      fields: { theme: 'Who gets to decide that a loss was nobody\'s fault', mood: 'Prosperous in one place, silent in eight', power: 'The Regency on paper, the League in practice' },
+    }),
     thing('e-regency', '$history', {
       type: 'event', name: 'The Regency proclaimed', status: 'canon', x: 0, y: 0, start: 141, art: { kind: 'glyph', variant: 'event', seed: 141, color: '#d9694f' },
       summary: 'Eleven quarrelling houses failed to choose a monarch and appointed a caretaker until morning.',
