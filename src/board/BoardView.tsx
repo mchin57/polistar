@@ -128,10 +128,10 @@ function BoardInner({ boardId }: { boardId: string }) {
     const op = made?.ops[0]
     if (op?.op === 'item.create') setState({ selectedItems: [op.item.id!], selectedId: null, editing: kind === 'image' ? null : op.item.id! })
   }
-  const addEntity = (type: string, p = middle()) => {
+  const addEntity = (type: string, p = middle(), label = entityType(type).label.toLowerCase()) => {
     const t = entityType(type)
     const size = DEFAULT_SIZE[t.view]
-    const made = change([{ op: 'entity.create', parentId: boardId, type, name: `New ${t.label.toLowerCase()}`, ...clear(p, size.w, size.h) }], `Added a ${t.label.toLowerCase()}`)
+    const made = change([{ op: 'entity.create', parentId: boardId, type, name: `New ${label}`, ...clear(p, size.w, size.h) }], `Added a ${label}`)
     const op = made?.ops[0]
     if (op?.op === 'entity.create') setState({ selectedItems: [op.itemId!], selectedId: op.id!, editing: op.itemId! })
   }
@@ -351,7 +351,8 @@ function BoardInner({ boardId }: { boardId: string }) {
 
       <PaneDoubleClick wrap={wrap} onOpen={(sx, sy) => setAdd({ sx, sy, ...flow.screenToFlowPosition({ x: sx, y: sy }) })} />
       {add && <AddMenu x={add.sx} y={add.sy} parentType={here.type} onClose={() => setAdd(null)}
-        onPick={(t) => { setAdd(null); addEntity(t, add) }} onItem={(k) => { setAdd(null); addItem(k, add) }} />}
+        onPick={(t) => { setAdd(null); addEntity(t, add) }} onItem={(k) => { setAdd(null); addItem(k, add) }}
+        onDocument={() => { setAdd(null); addEntity('chapter', add, 'document') }} />}
       {rel && <RelationMenu x={rel.sx} y={rel.sy} a={world.entities[rel.from]?.name ?? ''} b={world.entities[rel.to]?.name ?? ''} onClose={() => setRel(null)}
         onPick={(kind) => { change([{ op: 'relation.create', from: rel.from, to: rel.to, kind }], `Connected ${world.entities[rel.from].name} and ${world.entities[rel.to].name}`); setRel(null) }} />}
       {editLine && board.links[editLine.id] && <LineLabel at={editLine} value={board.links[editLine.id].label} onDone={(v) => {

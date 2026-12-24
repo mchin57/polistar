@@ -21,11 +21,12 @@ function arrows(e: React.KeyboardEvent<HTMLDivElement>) {
   all[(all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-export function AddMenu({ x, y, parentType, onPick, onItem, onClose }: {
+export function AddMenu({ x, y, parentType, onPick, onItem, onDocument, onClose }: {
   x: number; y: number; parentType: string
   onPick: (type: string) => void
   /** Leave out to offer entities only. */
   onItem?: (kind: ItemKind) => void
+  onDocument?: () => void
   onClose: () => void
 }) {
   const { ref, style } = usePlaced(x, y)
@@ -42,10 +43,12 @@ export function AddMenu({ x, y, parentType, onPick, onItem, onClose }: {
     ]
   }, [q, usual])
   const first = list.find((g) => g.types.length)?.types[0]
+  const doc = onDocument && 'document'.startsWith(q.trim().toLowerCase()) ? onDocument : undefined
   return (
     <div ref={ref} style={{ ...style, width: 230 }} className="menu" role="dialog" aria-label="Add to this board" onKeyDown={arrows}>
       <input className="input" autoFocus placeholder="Add…" aria-label="Filter types" value={q} onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && first) onPick(first.key) }} />
+        onKeyDown={(e) => { if (e.key !== 'Enter') return; if (q.trim() && doc) doc(); else if (first) onPick(first.key) }} />
+      {doc && <button type="button" onClick={doc}><TypeIcon type="chapter" /> Document</button>}
       {onItem && !q && <>
         <button type="button" onClick={() => onItem('note')}><StickyNote size={16} /> Sticky note</button>
         <button type="button" onClick={() => onItem('text')}><Type size={16} /> Label</button>
@@ -57,7 +60,7 @@ export function AddMenu({ x, y, parentType, onPick, onItem, onClose }: {
           {g.types.map((t) => <button type="button" key={t.key} onClick={() => onPick(t.key)}><TypeIcon type={t.key} /> {t.label}</button>)}
         </div>
       ))}
-      {!first && <div className="menu-head">No type matches. Use a page instead.</div>}
+      {!first && !doc && <div className="menu-head">No type matches. Use a page instead.</div>}
     </div>
   )
 }
