@@ -28,6 +28,7 @@
   --note-ink: #241e2e;
 
   --r-s: 5px; --r-m: 8px; --r-l: 12px;
+  --icon-mix: 100%;
   color-scheme: dark;
 }
 :root[data-theme='light'] {
@@ -35,6 +36,7 @@
   --text: #241e33; --text-2: #5a5270; --text-3: #756d8b;
   --accent: #c5401c; --accent-ink: #ffffff; --accent-soft: #c5401c1a; --claude: #14766a; --danger: #bf2339; --ok: #2f7d3b;
   --board: #dfdce8; --board-dot: #beb7cf; --shadow: 0 1px 2px #2a1f4a22, 0 8px 24px #2a1f4a1f;
+  --icon-mix: 62%;
   color-scheme: light;
 }
 

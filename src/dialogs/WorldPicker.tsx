@@ -69,7 +69,7 @@ export function WorldPicker() {
             <button className="btn primary" disabled={!name.trim() || busy}>Create</button>
           </form>
           <div className="picker-more">
-            <button className="btn" disabled={busy} onClick={() => void run(() => api.createWorld('Example world', 'example'))}>Explore the example</button>
+            <button className="btn" disabled={busy} onClick={() => void run(() => api.createWorld('', 'example'))}>Explore the example</button>
             <ImportButton onDone={(info) => void run(async () => info)} onError={setError} />
           </div>
         </section>

@@ -96,7 +96,7 @@ One cabin in first class has been booked for every voyage of the past eleven yea
       fields: { class: 'Unregistered', crew: 'None found', owner: 'Finders, after a year and a day', drive: 'Cold, but serviced recently', armament: 'Removed neatly, bolts in a labelled bag' },
       doc: `The air is good. Beds are made on the port side and torn apart on the starboard. The log stops in the middle of a sentence about lunch. Somebody has chalked a line down the main corridor and nobody has scuffed it.
 
-The cat is well fed. It will not cross the line either.` + ask('Who has been feeding the cat?', 'What were the two sides of the line?', 'Where is the ship heading, and when will it arrive?'),
+The search party found two sets of duty rosters, both in the captain's handwriting, with no name appearing on both. The cat is well fed. It will not cross the line either.` + ask('Who has been feeding the cat?', 'What were the two sides of the line?', 'Where is the ship heading, and when will it arrive?'),
     },
   },
 

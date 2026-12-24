@@ -16,7 +16,9 @@ const ICONS: Record<string, LucideIcon> = {
 export function TypeIcon({ type, size = 16, plain }: { type: string; size?: number; plain?: boolean }) {
   const t = entityType(type)
   const Icon = ICONS[t.icon] ?? FileText
-  return <Icon size={size} color={plain ? 'currentColor' : t.color} strokeWidth={1.8} aria-hidden style={{ flex: 'none' }} />
+  // The light theme darkens the colour (--icon-mix), so pale types stay visible.
+  const color = plain ? undefined : `color-mix(in oklab, ${t.color} var(--icon-mix), var(--text))`
+  return <Icon size={size} strokeWidth={1.8} aria-hidden style={{ flex: 'none', color }} />
 }
 
 export const STATUS_LABEL = { idea: 'Idea', draft: 'Draft', canon: 'Canon' } as const
