@@ -61,7 +61,7 @@ function Workspace() {
     const key = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); travel(e.key === 'ArrowLeft' ? 'back' : 'forward'); return }
       if (!(e.ctrlKey || e.metaKey)) {
-        if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, [contenteditable="true"], dialog') && !getState().dialog) setState({ selectedId: null, selectedItems: [] })
+        if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, [contenteditable="true"], dialog') && !getState().dialog) setState({ selectedId: null, selectedItems: [], picked: [] })
         return
       }
       const k = e.key.toLowerCase()
@@ -82,7 +82,7 @@ function Workspace() {
   const path = pathOf(w, openId)
   return (
     <div className={'app' + (docked ? ' with-dock' : selectedId ? ' with-inspector' : '')} style={docked ? { ['--dock' as string]: `${dockWidth}px` } : undefined}>
-      <nav className="side" aria-label="World">
+      <nav className="side" aria-label="World" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('input, textarea')) e.preventDefault() }}>
         <div className="side-top">
           <button type="button" className="icon-btn" title="All worlds" aria-label="All worlds" onClick={closeWorld}><LayoutGrid size={17} /></button>
           <button type="button" className="world-name" onClick={() => openEntity(w.rootId, 'board')}>{w.name}</button>
@@ -96,9 +96,9 @@ function Workspace() {
           ))}
         </div>
         <div className="side-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={side === 'outline'} onClick={() => setSide('outline')}>Outline</button>
-          <button type="button" role="tab" aria-selected={side === 'documents'} onClick={() => setSide('documents')}>Documents</button>
-          <button type="button" role="tab" aria-selected={side === 'library'} onClick={() => setSide('library')}>Library</button>
+          <button type="button" role="tab" aria-selected={side === 'outline'} onClick={() => { setSide('outline'); setState({ picked: [] }) }}>Outline</button>
+          <button type="button" role="tab" aria-selected={side === 'documents'} onClick={() => { setSide('documents'); setState({ picked: [] }) }}>Documents</button>
+          <button type="button" role="tab" aria-selected={side === 'library'} onClick={() => { setSide('library'); setState({ picked: [] }) }}>Library</button>
         </div>
         {side === 'outline' ? <Outline /> : side === 'documents' ? <Documents /> : <Library />}
         <div className="side-foot">

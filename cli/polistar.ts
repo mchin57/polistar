@@ -10,7 +10,7 @@ import { ENTITY_TYPES, entityType, RELATION_KINDS, relationKind } from '../share
 import { assetOps, countNodes, LIBRARY } from '../shared/library/index.ts'
 import type { AssetNode } from '../shared/library/types.ts'
 import type { VaultPreview } from '../server/vault.ts'
-import { pieceOps, sizeOf, topOf } from '../shared/piece.ts'
+import { copyOf, duplicateOps, pasteOps, pieceOps, sizeOf, topOf } from '../shared/piece.ts'
 import type { MyAsset } from '../shared/piece.ts'
 import { shelfPath, shelfTree } from '../shared/shelf.ts'
 import type { ShelfNode } from '../shared/shelf.ts'
@@ -45,6 +45,7 @@ const HELP: Record<string, string> = {
   use: 'use <asset-id> [--in entity] [--name n] [--x n --y n]  —  put a library asset into the world',
   set: 'set <entity> [--name n] [--type t] [same options as add]\n    --field key=   removes a field. --tag replaces all tags (--tag "" clears). --start "" or --end "" removes a date.',
   move: 'move <entity> <new parent> [--x n --y n]',
+  copy: 'copy <entity> [--into e]  —  a copy with everything inside it, next to the original or inside another entity',
   delete: 'delete <entity>  —  to the trash, with everything inside it',
   restore: 'restore <entity>  —  back out of the trash',
   doc: 'doc <entity> [--set text | --append text | --file path | --append-file path] [--rev n]\n    No option prints the document. A path of "-" reads stdin. --rev is the docRev you read; replacing fails if the page moved on.',
@@ -69,7 +70,7 @@ const COMMON = 'Every command takes --world <id|name> and --json. Changing comma
 const EDIT = ['summary', 'status', 'field', 'tag', 'start', 'end', 'doc', 'doc-file', 'x', 'y', 'view', 'label']
 const ALLOWED: Record<string, string[]> = {
   status: [], worlds: [], 'new-world': ['example'], tree: ['depth'], show: [], search: [], types: [], library: [], 'library-show': [],
-  'save-asset': ['name'], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
+  'save-asset': ['name'], copy: ['into', 'label'], 'picture-asset': ['name', 'type'], 'remove-asset': [], books: [], 'new-book': ['label'], 'new-section': ['under', 'label'],
   place: ['under', 'loose', 'before', 'label'], 'rename-book': ['label'], 'remove-book': ['label'],
   vaults: [], 'import-vault': ['name', 'dry-run', 'types'],
   add: [...EDIT, 'in', 'under'], use: ['in', 'name', 'x', 'y', 'label'], set: [...EDIT, 'name', 'type'], move: ['x', 'y', 'label'],
@@ -582,6 +583,13 @@ async function run(): Promise<void> {
       const to = entity(w, arg(1, 'the new parent'))
       const r = await change(w, [{ op: 'entity.move', id: e.id, parentId: to.id, x: optNumber('x'), y: optNumber('y') }], `Moved ${e.name} into ${to.name}`)
       return done(w, r, `Moved ${named(w, e.id)} into ${named(w, to.id)}.`)
+    }
+    case 'copy': {
+      const e = entity(w, arg(0, 'an entity'))
+      if (e.id === w.rootId) throw new Fail('The world itself cannot be copied here. Use "export" for that.')
+      const into = has('into') ? entity(w, opt('into')!) : undefined
+      const r = await change(w, into ? pasteOps(w, [copyOf(w, e.id)], into.id) : duplicateOps(w, [e.id]), `Copied ${e.name}${into ? ` into ${into.name}` : ''}`)
+      return done(w, r, `Copied ${named(w, e.id)}${into ? ` into ${named(w, into.id)}` : ''}. The copy is ${r.ids[e.id]}.`)
     }
     case 'delete': {
       const e = entity(w, arg(0, 'an entity'))

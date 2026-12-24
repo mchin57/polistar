@@ -1,11 +1,12 @@
 /** Everything written, in reading order: books, sections, chapters and subchapters. */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookMarked, BookPlus, ChevronRight, Ellipsis, FilePlus2, FolderPlus, LibraryBig, MapPin, Pencil, Plus, Rows3, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowRightLeft, ArrowUp, BookMarked, BookPlus, ChevronRight, CopyPlus, Ellipsis, FilePlus2, FolderPlus, LibraryBig, MapPin, Pencil, Plus, Rows3, Trash2 } from 'lucide-react'
 import { onShelfUnder, shelfTree } from '../../shared/shelf.ts'
 import type { ShelfNode } from '../../shared/shelf.ts'
-import { usePlaced } from '../board/AddMenu.tsx'
 import { change, getState, openEntity, reveal, setState, toast, undo, useStore, useWorld } from '../store.ts'
-import { TypeIcon, useDismiss } from '../ui/parts.tsx'
+import { TypeIcon } from '../ui/parts.tsx'
+import { outermost, PickBar, usePicks } from './picks.tsx'
+import { duplicate, NameBox, RowMenu } from './RowMenu.tsx'
 
 type Drop = { id: string | null; where: 'before' | 'inside' | 'after' } | null
 interface Row { n: ShelfNode; depth: number; parent: string | null; siblings: ShelfNode[] }
@@ -48,10 +49,10 @@ export function Documents() {
   const docked = useStore((s) => s.docked)
   const memory = `polistar.shut.${w.id}`
   const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(memory) ?? '[]')) } catch { return new Set() } })
-  const [drag, setDrag] = useState<string | null>(null)
+  const [drag, setDrag] = useState<string[] | null>(null)
   const [drop, setDrop] = useState<Drop>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ row: Row | null; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null)
   useEffect(() => { try { localStorage.setItem(memory, JSON.stringify([...shut])) } catch { /* storage full */ } }, [memory, shut])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,6 +65,10 @@ export function Documents() {
   walk(books, null, 0)
   const looseAt = rows.length
   if (!shut.has('loose')) walk(loose, null, 0)
+
+  const picks = usePicks(rows.map((r) => r.n.id).filter((id) => id !== w.rootId), openId)
+  /** Without what already moves along with the piece it belongs to. */
+  const heads = (ids: string[]) => ids.filter((id) => !ids.some((x) => x !== id && onShelfUnder(w, id, x)))
 
   const toggle = (id: string, open?: boolean) => setShut((s) => { const next = new Set(s); (open ?? next.has(id)) ? next.delete(id) : next.add(id); return next })
   const open = (id: string) => openEntity(id, 'document')
@@ -86,34 +91,92 @@ export function Documents() {
     const label = n.folder ? `Removed ${n.name}. What was in it is still here.` : `Moved ${n.name} to the trash`
     if (change([n.folder ? { op: 'folder.delete', id: n.id } : { op: 'entity.delete', id: n.id }], n.folder ? `Removed ${n.name}` : label)) toast(label, 'info', { label: 'Undo', run: () => void undo() })
   }
-  const place = (id: string, parentId: string | null, before: string | null) => {
-    const name = w.folders[id]?.name ?? w.entities[id]?.name
-    change([{ op: 'shelf.place', id, parentId, before }], `Moved ${name}`)
+  const removePicked = () => {
+    if (picks.list.length === 1) { const only = rows.find((r) => r.n.id === picks.list[0]); picks.clear(); if (only) remove(only.n); return }
+    const folders = picks.list.filter((id) => w.folders[id]), docs = outermost(w, picks.list.filter((id) => !w.folders[id]))
+    const label = folders.length ? `Removed ${folders.length + docs.length} things` : `Moved ${docs.length} documents to the trash`
+    const made = change([...docs.map((id) => ({ op: 'entity.delete' as const, id })), ...folders.map((id) => ({ op: 'folder.delete' as const, id }))], label)
+    if (made) toast(folders.length ? `${label}. Other documents that were in the books are still here.` : label, 'info', { label: 'Undo', run: () => void undo() })
+    picks.clear()
   }
+  const bookOfPicked = () => {
+    const docs = heads(picks.list.filter((id) => !w.folders[id]))
+    const made = change([{ op: 'folder.create', ref: 'book', kind: 'book', name: 'New book' }, ...docs.map((id) => ({ op: 'shelf.place' as const, id, parentId: '$book' }))], `Put ${docs.length} documents in a new book`)
+    const op = made?.ops[0]
+    picks.clear()
+    if (op?.op === 'folder.create') setRenaming(op.id!)
+  }
+  const placeAll = (ids: string[], parentId: string | null, before: string | null) => {
+    const name = ids.length === 1 ? w.folders[ids[0]]?.name ?? w.entities[ids[0]]?.name : `${ids.length} things`
+    change(ids.map((id) => ({ op: 'shelf.place', id, parentId, before })), `Moved ${name}`)
+  }
+  const place = (id: string, parentId: string | null, before: string | null) => placeAll([id], parentId, before)
   /** Up or down among its neighbours, for the keyboard and the menu. */
   const shift = (r: Row, by: -1 | 1) => {
     const i = r.siblings.indexOf(r.n), to = i + by
     if (to < 0 || to >= r.siblings.length) return
     place(r.n.id, r.parent, by < 0 ? r.siblings[to].id : r.siblings[to + 1]?.id ?? null)
   }
-  const fits = (into: string | null) => !!drag && !onShelfUnder(w, into, drag) && !(w.folders[drag] && into && !w.folders[into])
+  const fits = (into: string | null) => !!drag && drag.every((id) => !onShelfUnder(w, into, id) && !(w.folders[id] && into && !w.folders[into]))
   const land = () => {
     if (drag && drop) {
-      if (drop.id === null) place(drag, null, null)
+      if (drop.id === null) placeAll(drag, null, null)
       else {
         const r = rows.find((x) => x.n.id === drop.id)
-        if (r && drop.where === 'inside') { if (fits(r.n.id)) { place(drag, r.n.id, null); toggle(r.n.id, true) } }
+        if (r && drop.where === 'inside') { if (fits(r.n.id)) { placeAll(drag, r.n.id, null); toggle(r.n.id, true) } }
         else if (r && fits(r.parent)) {
-          const rest = r.siblings.filter((x) => x.id !== drag)
-          place(drag, r.parent, rest[rest.indexOf(r.n) + (drop.where === 'after' ? 1 : 0)]?.id ?? null)
+          const rest = r.siblings.filter((x) => !drag.includes(x.id))
+          placeAll(drag, r.parent, rest[rest.indexOf(r.n) + (drop.where === 'after' ? 1 : 0)]?.id ?? null)
         }
       }
     }
     setDrag(null); setDrop(null)
   }
 
+  /** Every place these could go: each book and section, and out of all of them. */
+  const MoveInto = ({ ids }: { ids: string[] }) => {
+    const go = (into: string | null) => { setMenu(null); placeAll(ids, into, null); if (into) toggle(into, true); picks.clear() }
+    const places = (list: ShelfNode[], depth: number): { n: ShelfNode; depth: number }[] => list.filter((n) => n.folder).flatMap((n) => [{ n, depth }, ...places(n.children, depth + 1)])
+    return (
+      <>
+        <div className="menu-head">Move to the end of…</div>
+        {places(tree, 0).filter(({ n }) => ids.every((id) => !onShelfUnder(w, n.id, id))).map(({ n, depth }) => (
+          <button key={n.id} type="button" style={{ paddingLeft: 9 + depth * 15 }} onClick={() => go(n.id)}>{n.kind === 'book' ? <BookMarked size={15} /> : <Rows3 size={15} />}{n.name}</button>
+        ))}
+        {ids.every((id) => !w.folders[id]) && <button type="button" onClick={() => go(null)}><LibraryBig size={15} />Not in a book</button>}
+      </>
+    )
+  }
+  const menuItems = (r: Row) => {
+    const { n } = r, i = r.siblings.indexOf(n)
+    if (picks.set.has(n.id) && picks.list.length > 1) {
+      const ids = heads(picks.list), docs = ids.filter((id) => !w.folders[id]), count = picks.list.length
+      return [
+        { icon: <ArrowRightLeft size={15} />, label: 'Move to…', panel: <MoveInto ids={ids} /> },
+        docs.length > 0 && { icon: <BookPlus size={15} />, label: 'Put the documents in a new book', run: bookOfPicked },
+        docs.length > 0 && { icon: <CopyPlus size={15} />, label: 'Duplicate the documents', run: () => { duplicate(w, outermost(w, docs)) } },
+        null,
+        { icon: <Trash2 size={15} />, label: ids.some((id) => w.folders[id]) ? `Remove these ${count}` : `Move these ${count} to the trash`, run: removePicked },
+      ]
+    }
+    return [
+      !n.folder && { icon: <MapPin size={15} />, label: 'Show on the map', run: () => reveal(n.id) },
+      { icon: <FilePlus2 size={15} />, label: n.folder ? 'Add a chapter' : 'Add a subchapter', run: () => addIn(n.id) },
+      !!n.folder && { icon: <FolderPlus size={15} />, label: 'Add a section', run: () => addFolder('section', n.id) },
+      null,
+      { icon: <Pencil size={15} />, label: 'Rename', keys: 'F2', run: () => setRenaming(n.id) },
+      { icon: <ArrowRightLeft size={15} />, label: 'Move to…', panel: <MoveInto ids={[n.id]} /> },
+      i > 0 && { icon: <ArrowUp size={15} />, label: 'Move up', keys: 'Alt ↑', run: () => shift(r, -1) },
+      i < r.siblings.length - 1 && { icon: <ArrowDown size={15} />, label: 'Move down', keys: 'Alt ↓', run: () => shift(r, 1) },
+      !n.folder && !!r.parent && { icon: <LibraryBig size={15} />, label: 'Take out of the book', run: () => place(n.id, null, null) },
+      !n.folder && n.id !== w.rootId && { icon: <CopyPlus size={15} />, label: 'Duplicate', run: () => { duplicate(w, [n.id]) } },
+      null,
+      { icon: <Trash2 size={15} />, label: n.folder ? `Remove this ${n.kind}, keep its documents` : 'Move to the trash', keys: 'Del', run: () => remove(n) },
+    ]
+  }
+
   const onKey = (ev: React.KeyboardEvent<HTMLElement>, r: Row) => {
-    if (ev.target !== ev.currentTarget) return
+    if (ev.target !== ev.currentTarget || picks.key(ev, r.n.id, removePicked)) return
     const list = [...(ev.currentTarget.closest('[role=tree]')?.querySelectorAll<HTMLElement>('[role=treeitem]') ?? [])]
     const i = list.indexOf(ev.currentTarget)
     if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) shift(r, ev.key === 'ArrowUp' ? -1 : 1)
@@ -134,13 +197,18 @@ export function Documents() {
     const { n, depth } = r
     const label = `${KIND[n.kind]}: ${n.name}`
     return (
-      <div key={n.id} role="treeitem" aria-level={depth + 1} aria-label={label} aria-expanded={n.children.length ? !shut.has(n.id) : undefined} aria-selected={n.id === openId}
-        tabIndex={0} className={`row doc-row${n.id === openId ? ' on' : n.id === docked ? ' beside' : ''}${n.folder ? ' folder' : ''}${drop?.id === n.id ? ' drop-' + drop.where : ''}`}
+      <div key={n.id} role="treeitem" aria-level={depth + 1} aria-label={label} aria-expanded={n.children.length ? !shut.has(n.id) : undefined} aria-selected={picks.list.length ? picks.set.has(n.id) : n.id === openId} data-id={n.id}
+        tabIndex={0} className={`row doc-row${picks.set.has(n.id) ? ' picked' : n.id === openId ? ' on' : n.id === docked ? ' beside' : ''}${n.folder ? ' folder' : ''}${menu?.row.n.id === n.id ? ' aimed' : ''}${drop?.id === n.id ? ' drop-' + drop.where : ''}`}
         style={{ paddingLeft: 4 + depth * 15 }} draggable={renaming !== n.id}
-        title={n.folder ? undefined : `${KIND[n.kind]}. Right-click to jump to it on the map.`}
-        onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'copyMove'; ev.dataTransfer.setData(n.folder ? 'polistar/folder' : 'polistar/entity', n.id); setDrag(n.id) }}
+        title={n.folder ? undefined : KIND[n.kind]}
+        onDragStart={(ev) => {
+          const ids = picks.carry(n.id), docs = ids.filter((id) => !w.folders[id])
+          ev.dataTransfer.effectAllowed = 'copyMove'
+          ev.dataTransfer.setData(docs.length ? 'polistar/entity' : 'polistar/folder', (docs.length ? docs : ids).join())
+          setDrag(heads(ids))
+        }}
         onDragOver={(ev) => {
-          if (!drag || drag === n.id) return
+          if (!drag || drag.includes(n.id)) { if (drop) setDrop(null); return }
           const box = ev.currentTarget.getBoundingClientRect(), y = (ev.clientY - box.top) / box.height
           let where: 'before' | 'inside' | 'after' = y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside'
           if (where === 'inside' && !fits(n.id)) where = y < 0.5 ? 'before' : 'after'
@@ -149,11 +217,12 @@ export function Documents() {
           if (drop?.id !== n.id || drop.where !== where) setDrop({ id: n.id, where })
         }}
         onDrop={(ev) => { ev.preventDefault(); land() }}
-        onClick={() => (n.folder ? toggle(n.id) : open(n.id))}
+        onClick={(ev) => { if (!picks.click(ev, n.id)) n.folder ? toggle(n.id) : open(n.id) }}
         onContextMenu={(ev) => {
+          if (renaming === n.id) return
           ev.preventDefault()
-          if (n.folder) setMenu({ row: r, x: ev.clientX, y: ev.clientY })
-          else reveal(n.id)
+          if (!picks.set.has(n.id)) picks.clear()
+          setMenu({ row: r, x: ev.clientX, y: ev.clientY })
         }}
         onKeyDown={(ev) => onKey(ev, r)}>
         <span className={'twist' + (shut.has(n.id) ? '' : ' open')} style={{ visibility: n.children.length ? 'visible' : 'hidden' }} onClick={(ev) => { ev.stopPropagation(); toggle(n.id) }}><ChevronRight size={14} /></span>
@@ -171,57 +240,21 @@ export function Documents() {
         <button type="button" className="btn" onClick={() => addFolder('book', null)}><BookPlus size={15} /> New book</button>
         <button type="button" className="btn" onClick={() => addIn(null)}><FilePlus2 size={15} /> New document</button>
       </div>
-      <div className="outline" role="tree" aria-label="Documents" onDragEnd={() => { setDrag(null); setDrop(null) }}>
+      <div className={'outline' + (picks.list.length ? ' picking' : '')} role="tree" aria-multiselectable aria-label="Documents"
+        onClick={(ev) => { if (ev.target === ev.currentTarget) picks.clear() }} onDragEnd={() => { setDrag(null); setDrop(null) }}>
         {rows.slice(0, looseAt).map(row)}
         {!books.length && <p className="documents-hint">Make a book, then drag documents into it. A chapter can be in a book here and still live on a planet's board.</p>}
         {(loose.length > 0 || drag) && (
           <div className={'documents-head' + (drop && drop.id === null ? ' drop-inside' : '')} role="none"
-            onDragOver={(ev) => { if (drag && !w.folders[drag]) { ev.preventDefault(); if (drop?.id !== null) setDrop({ id: null, where: 'inside' }) } }}
+            onDragOver={(ev) => { if (drag && !drag.some((id) => w.folders[id])) { ev.preventDefault(); if (drop?.id !== null) setDrop({ id: null, where: 'inside' }) } }}
             onDrop={(ev) => { ev.preventDefault(); land() }}>
             <button type="button" aria-expanded={!shut.has('loose')} onClick={() => toggle('loose')}><span className={'twist' + (shut.has('loose') ? '' : ' open')}><ChevronRight size={14} /></span>Not in a book <span className="muted">{loose.length}</span></button>
           </div>
         )}
         {rows.slice(looseAt).map(row)}
       </div>
-      {menu?.row && <RowMenu row={menu.row} x={menu.x} y={menu.y} close={() => setMenu(null)} act={{ addIn, addFolder, shift, remove, setRenaming, takeOut: (id) => place(id, null, null) }} />}
-    </div>
-  )
-}
-
-function NameBox({ name, done }: { name: string; done: (v: string | null) => void }) {
-  const ref = useRef<HTMLInputElement>(null)
-  const over = useRef(false)
-  const end = (v: string | null) => { if (!over.current) { over.current = true; done(v) } }
-  useEffect(() => { ref.current?.focus(); ref.current?.select() }, [])
-  return <input ref={ref} className="row-edit" aria-label="Name" defaultValue={name} maxLength={200} onClick={(ev) => ev.stopPropagation()}
-    onBlur={(ev) => end(ev.target.value)}
-    onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') end(ev.currentTarget.value); else if (ev.key === 'Escape') end(null) }} />
-}
-
-function RowMenu({ row, x, y, close, act }: {
-  row: Row; x: number; y: number; close: () => void
-  act: {
-    addIn: (id: string) => void; addFolder: (kind: 'section', id: string) => void; shift: (r: Row, by: -1 | 1) => void
-    remove: (n: ShelfNode) => void; setRenaming: (id: string) => void; takeOut: (id: string) => void
-  }
-}) {
-  const { ref, style } = usePlaced(x, y)
-  useDismiss(ref, close)
-  const { n } = row
-  const i = row.siblings.indexOf(n)
-  const item = (Icon: typeof Plus | null, label: string, run: () => void) => <button type="button" onClick={() => { close(); run() }}>{Icon ? <Icon size={15} /> : <span style={{ width: 15 }} />}{label}</button>
-  return (
-    <div ref={ref} style={style} className="menu" role="menu" aria-label={n.name}>
-      {!n.folder && item(MapPin, 'Show on the map', () => reveal(n.id))}
-      {item(FilePlus2, n.folder ? 'Add a chapter' : 'Add a subchapter', () => act.addIn(n.id))}
-      {n.folder && item(FolderPlus, 'Add a section', () => act.addFolder('section', n.id))}
-      <hr />
-      {item(Pencil, 'Rename', () => act.setRenaming(n.id))}
-      {i > 0 && item(null, 'Move up', () => act.shift(row, -1))}
-      {i < row.siblings.length - 1 && item(null, 'Move down', () => act.shift(row, 1))}
-      {!n.folder && row.parent && item(LibraryBig, 'Take out of the book', () => act.takeOut(n.id))}
-      <hr />
-      {item(Trash2, n.folder ? `Remove this ${n.kind}, keep its documents` : 'Move to the trash', () => act.remove(n))}
+      <PickBar n={picks.list.length} trash={removePicked} clear={picks.clear} />
+      {menu && <RowMenu label={menu.row.n.name} x={menu.x} y={menu.y} close={() => setMenu(null)} items={menuItems(menu.row)} />}
     </div>
   )
 }

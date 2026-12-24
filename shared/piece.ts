@@ -1,6 +1,7 @@
 /** The user's own library: anything from a world, with all that is inside it, kept to use again. */
-import { isTrashed, newId, subtreeIds } from './ops.ts'
+import { childrenOf, isTrashed, newId, subtreeIds } from './ops.ts'
 import type { LooseOp } from './ops.ts'
+import { shelfParent, shelfSiblings } from './shelf.ts'
 import type { Board, Entity, EntityView, Relation, World } from './types.ts'
 
 export interface MyAsset {
@@ -88,6 +89,41 @@ export function pieceOps(a: MyAsset, w: World, parentId: string, opts: { name?: 
   walk(a.rootId, parentId, { x: opts.x, y: opts.y })
   for (const r of a.relations) fill.push({ op: 'relation.create', from: '$' + ref(r.from), to: '$' + ref(r.to), kind: r.kind, note: r.note, start: r.start, end: r.end })
   return [...make, ...fill]
+}
+
+/** A thing taken out of a world to be put back into the same world. */
+export type Copy = ReturnType<typeof takePiece> & { name: string }
+export const copyOf = (w: World, id: string): Copy => ({ ...takePiece(w, id), name: w.entities[id].name })
+
+const freeName = (taken: Set<string>, name: string): string => {
+  const base = name.slice(0, 180)
+  let out = name
+  for (let n = 1; taken.has(out.toLowerCase()); n++) out = n === 1 ? `${base} copy` : `${base} copy ${n}`
+  taken.add(out.toLowerCase())
+  return out
+}
+const asAsset = (c: Copy): MyAsset => ({ ...c, id: 'copy', savedAt: '' })
+
+/** Puts copies inside something. One that would share its name with a neighbour is called "… copy". */
+export function pasteOps(w: World, copies: Copy[], parentId: string): LooseOp[] {
+  const taken = new Set(childrenOf(w, parentId).map((e) => e.name.toLowerCase()))
+  return copies.flatMap((c) => pieceOps(asAsset(c), w, parentId, { name: freeName(taken, c.name) }))
+}
+
+/** A copy of each, right after the original: on the map, and in its book. */
+export function duplicateOps(w: World, ids: string[]): LooseOp[] {
+  const names = new Map<string, Set<string>>()
+  return ids.flatMap((id) => {
+    const parentId = w.entities[id].parentId!
+    const sibs = childrenOf(w, parentId)
+    if (!names.has(parentId)) names.set(parentId, new Set(sibs.map((e) => e.name.toLowerCase())))
+    const at = sibs.findIndex((e) => e.id === id), next = sibs[at + 1]
+    const out: LooseOp[] = pieceOps(asAsset(copyOf(w, id)), w, parentId, { name: freeName(names.get(parentId)!, w.entities[id].name) })
+    if (next) out.push({ op: 'entity.move', id: '$' + id, parentId, order: (sibs[at].order + next.order) / 2 })
+    const book = shelfParent(w, w.entities[id])
+    if (book) { const l = shelfSiblings(w, book); out.push({ op: 'shelf.place', id: '$' + id, parentId: book, before: l[l.indexOf(id) + 1] ?? null }) }
+    return out
+  })
 }
 
 /** An asset made from nothing but a picture. */

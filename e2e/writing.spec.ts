@@ -58,6 +58,7 @@ test('write a book: chapters, subchapters, order, and the jump to the map', asyn
   await page.getByRole('button', { name: world }).first().click()
   await expect(crumb(page)).toHaveText(world)
   await doc(page, 'Chapter: Landfall').click({ button: 'right' })
+  await page.getByRole('button', { name: 'Show on the map' }).click()
   await expect(crumb(page)).toHaveText('Kessra')
   await expect(node(page, 'Landfall')).toHaveClass(/selected/)
   await page.reload()

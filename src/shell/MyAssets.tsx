@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Pencil, Trash2 } from 'lucide-react'
+import { ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ENTITY_TYPES } from '../../shared/entityTypes.ts'
 import { sizeOf, topOf } from '../../shared/piece.ts'
 import type { MyAsset } from '../../shared/piece.ts'
@@ -37,7 +37,7 @@ export function MyAssets({ list, searching, use }: { list: MyAsset[]; searching:
         })}
       </div>
       {!list.length && !chosen.length && <p className="documents-hint">Nothing here yet. Select anything in a world and press "Save to Library" in its details, and you can use it again in every world.</p>}
-      {menu && <AssetMenu {...menu} close={() => setMenu(null)} rename={() => setRenaming(menu.a.id)} />}
+      {menu && <AssetMenu {...menu} close={() => setMenu(null)} use={() => use(menu.a)} rename={() => setRenaming(menu.a.id)} />}
     </section>
   )
 }
@@ -50,11 +50,12 @@ function Rename({ a, done }: { a: MyAsset; done: () => void }) {
     onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { ev.currentTarget.value = a.name; ev.currentTarget.blur() } }} />
 }
 
-function AssetMenu({ a, x, y, close, rename }: { a: MyAsset; x: number; y: number; close: () => void; rename: () => void }) {
+function AssetMenu({ a, x, y, close, use, rename }: { a: MyAsset; x: number; y: number; close: () => void; use: () => void; rename: () => void }) {
   const { ref, style } = usePlaced(x, y)
   useDismiss(ref, close)
   return (
     <div ref={ref} style={style} className="menu" role="menu" aria-label={a.name}>
+      <button type="button" onClick={() => { close(); use() }}><Plus size={15} />Add to this board</button>
       <button type="button" onClick={() => { close(); rename() }}><Pencil size={15} />Rename</button>
       <button type="button" onClick={() => { close(); void removeMine(a) }}><Trash2 size={15} />Remove from My assets</button>
     </div>

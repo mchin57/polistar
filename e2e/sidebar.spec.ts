@@ -1,0 +1,135 @@
+import { execFileSync } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const env = { ...process.env, POLISTAR_DATA: process.env.POLISTAR_E2E_DATA, POLISTAR_PORT: '5298' }
+const cli = (world: string, ...args: string[]) => execFileSync('node', ['cli/polistar.ts', ...args, '--world', world], { env, encoding: 'utf8' })
+async function fresh(page: Page, things: [string, string, string?][]): Promise<string> {
+  const name = `Side ${test.info().workerIndex}-${Date.now() % 1e7}`
+  await page.goto('/')
+  await page.getByPlaceholder('Name it').fill(name)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page.getByText('An empty universe')).toBeVisible()
+  for (const [type, n, into] of things) cli(name, 'add', type, n, ...(into ? ['--in', into] : []))
+  return name
+}
+const row = (page: Page, name: string) => page.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
+const outline = (world: string) => cli(world, 'tree').split('\n').slice(2).map((l) => l.replace(/ \[.*/, '')).filter(Boolean)
+const picked = (page: Page) => page.locator('.row.picked')
+const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
+
+test('outline: Ctrl and Shift select several, which move, go to the board, and are deleted together', async ({ page }) => {
+  const world = await fresh(page, [['system', 'Tessaly'], ['planet', 'Ash'], ['planet', 'Bryn'], ['planet', 'Cole'], ['planet', 'Dun']])
+  await row(page, 'Ash').click({ modifiers: ['Control'] })
+  await row(page, 'Cole').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(2)
+  await expect(page.getByRole('group', { name: 'Selection' })).toContainText('2 selected')
+  await row(page, 'Cole').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(1)
+  await row(page, 'Ash').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(0)
+
+  // A click opens Ash; Shift then takes everything from there.
+  await row(page, 'Ash').click()
+  await row(page, 'Cole').click({ modifiers: ['Shift'] })
+  await expect(picked(page)).toHaveCount(3)
+  await row(page, 'Bryn').click({ modifiers: ['Shift'] })
+  await expect(picked(page)).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(picked(page)).toHaveCount(0)
+
+  // Drag two into the system: one step to undo.
+  await row(page, 'Ash').click()
+  await row(page, 'Cole').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(2)
+  await row(page, 'Cole').dragTo(row(page, 'Tessaly'))
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '    Ash', '    Cole', '  Bryn', '  Dun'])
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '  Ash', '  Bryn', '  Cole', '  Dun'])
+
+  // Order is kept when they are dropped between others.
+  await row(page, 'Ash').click()
+  await row(page, 'Bryn').click({ modifiers: ['Shift'] })
+  await row(page, 'Ash').dragTo(row(page, 'Dun'), { targetPosition: { x: 60, y: 27 } })
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '  Cole', '  Dun', '  Ash', '  Bryn'])
+
+  // Onto a board: a shortcut to each.
+  await row(page, 'Tessaly').click()
+  await row(page, 'Cole').click({ modifiers: ['Control'] })
+  await row(page, 'Dun').click({ modifiers: ['Control'] })
+  await row(page, 'Tessaly').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(2)
+  await row(page, 'Dun').dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 300, y: 300 } })
+  await expect(page.locator('.react-flow__node .ent-away')).toHaveCount(2)
+
+  await row(page, 'Dun').focus()
+  await page.keyboard.press('Delete')
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '  Ash', '  Bryn'])
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
+  await expect.poll(() => outline(world)).toHaveLength(5)
+})
+
+test('outline: the right-click menu renames, copies, moves and deletes', async ({ page }) => {
+  const world = await fresh(page, [['system', 'Tessaly'], ['planet', 'Ash'], ['settlement', 'Port', 'Ash'], ['planet', 'Bryn']])
+  const menu = page.getByRole('menu')
+  const open = (n: string) => row(page, n).click({ button: 'right' })
+  await open('Ash')
+  await press(page, 'Rename')
+  await page.keyboard.type('Ashen')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Ashen')).toBeVisible()
+  await open('Ashen')
+  await press(page, 'Duplicate')
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '  Ashen', '    Port', '  Ashen copy', '    Port', '  Bryn'])
+  await open('Ashen')
+  await press(page, 'Copy Ctrl C')
+  await open('Bryn')
+  await press(page, 'Paste inside')
+  await expect.poll(() => outline(world)).toEqual(['  Tessaly', '  Ashen', '    Port', '  Ashen copy', '    Port', '  Bryn', '    Ashen', '      Port'])
+  await open('Ashen copy')
+  await press(page, 'Move to…')
+  await page.getByRole('combobox', { name: 'Move inside which one?' }).fill('Tess')
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect.poll(() => outline(world).slice(0, 3)).toEqual(['  Tessaly', '    Ashen copy', '      Port'])
+  // On a selection, the menu is about all of it.
+  await row(page, 'Tessaly').click({ modifiers: ['Control'] })
+  await row(page, 'Bryn').click({ modifiers: ['Control'] })
+  await open('Bryn')
+  await press(page, 'Move these 2 to the trash')
+  await expect.poll(() => outline(world)).toEqual(['  Ashen', '    Port'])
+  await open('Ashen')
+  await press(page, 'Show on the map')
+  await expect(page.locator('.react-flow__node.selected')).toContainText('Ashen')
+})
+
+test('documents: several at once into a new book, into another, and out again', async ({ page }) => {
+  const world = await fresh(page, [['chapter', 'One'], ['chapter', 'Two'], ['chapter', 'Three']])
+  cli(world, 'new-book', 'Ashfall')
+  await page.getByRole('tab', { name: 'Documents' }).click()
+  const doc = (n: string) => page.getByRole('tree', { name: 'Documents' }).getByRole('treeitem', { name: n })
+  const books = () => cli(world, 'books').split('\n').slice(1).map((l) => l.replace(/ \[.*/, '')).filter(Boolean)
+  await doc('Document: One').click()
+  await doc('Document: Three').click({ modifiers: ['Control'] })
+  await expect(picked(page)).toHaveCount(2)
+  await doc('Document: Three').click({ button: 'right' })
+  await press(page, 'Put the documents in a new book')
+  await page.keyboard.type('Dust')
+  await page.keyboard.press('Enter')
+  await expect.poll(books).toEqual(['Ashfall', 'Dust', '  One', '  Three', 'Not in a book:', '  Two'])
+  await doc('Chapter: One').click()
+  await doc('Chapter: Three').click({ modifiers: ['Shift'] })
+  await doc('Chapter: One').dragTo(doc('Book: Ashfall'))
+  await expect.poll(books).toEqual(['Ashfall', '  One', '  Three', 'Dust', 'Not in a book:', '  Two'])
+  // They stay selected after the move, so let go before moving just one.
+  await expect(picked(page)).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await doc('Chapter: Three').click({ button: 'right' })
+  await press(page, 'Move to…')
+  await press(page, 'Dust')
+  await expect.poll(books).toEqual(['Ashfall', '  One', 'Dust', '  Three', 'Not in a book:', '  Two'])
+  await doc('Chapter: One').click()
+  await doc('Document: Two').click({ modifiers: ['Control'] })
+  await page.keyboard.press('Delete')
+  await expect.poll(books).toEqual(['Ashfall', 'Dust', '  Three'])
+})

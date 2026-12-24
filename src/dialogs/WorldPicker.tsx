@@ -36,7 +36,7 @@ export function WorldPicker() {
   }
 
   return (<>
-    <main className="picker">
+    <main className="world-picker">
       <div className="picker-col">
         <header>
           <Orbit size={26} color="var(--accent)" aria-hidden />

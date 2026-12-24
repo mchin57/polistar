@@ -233,11 +233,14 @@ function BoardInner({ boardId }: { boardId: string }) {
   const drop = (e: React.DragEvent) => {
     e.preventDefault()
     const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
-    const assetId = e.dataTransfer.getData('polistar/asset'), entId = e.dataTransfer.getData('polistar/entity')
+    const assetId = e.dataTransfer.getData('polistar/asset'), dragged = e.dataTransfer.getData('polistar/entity').split(',').filter((id) => world.entities[id])
     if (assetId) addAsset(assetId, boardId, p)
-    else if (entId) {
-      if (world.entities[entId]?.parentId === boardId || entId === boardId) { toast('That is already here.'); return }
-      change([{ op: 'item.create', boardId, item: { kind: 'entity', entityId: entId, x: p.x - 120, y: p.y - 80 } }], `Put a shortcut to ${world.entities[entId]?.name} on ${here.name}`)
+    else if (dragged.length) {
+      const ids = dragged.filter((id) => world.entities[id].parentId !== boardId && id !== boardId)
+      if (!ids.length) { toast(dragged.length > 1 ? 'Those are already here.' : 'That is already here.'); return }
+      const wide = Math.ceil(Math.sqrt(ids.length))
+      change(ids.map((entityId, n) => ({ op: 'item.create', boardId, item: { kind: 'entity', entityId, x: p.x - 120 + (n % wide) * 270, y: p.y - 80 + Math.floor(n / wide) * 262 } })),
+        `Put ${ids.length > 1 ? `shortcuts to ${ids.length} things` : `a shortcut to ${world.entities[ids[0]].name}`} on ${here.name}`)
     } else for (const f of e.dataTransfer.files) { fileFor.current = 'item'; void upload(f, p) }
   }
 

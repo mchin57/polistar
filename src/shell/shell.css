@@ -20,6 +20,14 @@
 .row { position: relative; display: flex; align-items: center; gap: 6px; height: 29px; padding-right: 3px; border-radius: var(--r-s); cursor: pointer; }
 .row:hover { background: var(--hover); }
 .row.on { background: var(--accent-soft); }
+.row { user-select: none; }
+.row.aimed { outline: 1px solid var(--line-strong); outline-offset: -1px; }
+.row-menu { min-width: 215px; } .row-menu kbd { margin-left: auto; padding-left: 14px; background: none; }
+.row-menu.room { width: 270px; min-height: min(330px, 60vh); }
+.row.picked { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.picking .row.on { background: none; box-shadow: inset 2px 0 0 var(--accent); }
+.pick-bar { display: flex; align-items: center; gap: 2px; flex: none; padding: 4px 8px 4px 17px; border-top: 1px solid var(--line); background: var(--raised); font-size: 13px; }
+.pick-bar span { flex: 1; }
 .row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twist { display: grid; place-items: center; width: 17px; height: 24px; flex: none; color: var(--text-3); }
 .twist svg { transition: transform .12s; } .twist.open svg { transform: rotate(90deg); }

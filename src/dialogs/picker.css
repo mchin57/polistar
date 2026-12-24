@@ -1,16 +1,16 @@
-.picker { height: 100%; overflow: auto; background: var(--bg); }
+.world-picker { height: 100%; overflow: auto; background: var(--bg); }
 .picker-col { display: flex; flex-direction: column; gap: 32px; max-width: 520px; margin: 0 auto; padding: 11vh 24px 48px; }
-.picker header { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; }
-.picker h1 { margin: 0; font-size: 26px; font-weight: 600; }
-.picker header p { grid-column: 1 / -1; color: var(--text-2); }
-.picker h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
-.picker ul { max-height: 44vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
-.picker li + li { border-top: 1px solid var(--line); }
-.picker li button { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; }
-.picker li button:hover { background: var(--hover); }
-.picker li button:focus-visible { outline-offset: -2px; }
-.picker li strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-.picker li span { font-size: 12.5px; }
-.picker form { display: flex; gap: 8px; }
+.world-picker header { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; }
+.world-picker h1 { margin: 0; font-size: 26px; font-weight: 600; }
+.world-picker header p { grid-column: 1 / -1; color: var(--text-2); }
+.world-picker h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.world-picker ul { max-height: 44vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.world-picker li + li { border-top: 1px solid var(--line); }
+.world-picker li button { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; }
+.world-picker li button:hover { background: var(--hover); }
+.world-picker li button:focus-visible { outline-offset: -2px; }
+.world-picker li strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.world-picker li span { font-size: 12.5px; }
+.world-picker form { display: flex; gap: 8px; }
 .picker-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .picker-error { padding: 10px 14px; border: 1px solid var(--danger); border-radius: var(--r-m); color: var(--danger); }

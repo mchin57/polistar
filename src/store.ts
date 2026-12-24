@@ -26,6 +26,8 @@ export interface State {
   selectedId: string | null
   /** Selected board items (ids on the open board). */
   selectedItems: string[]
+  /** Rows selected together in the sidebar: entities, and books or sections. */
+  picked: string[]
   /** Bumped to ask the board to centre on an item. */
   focus: { entityId: string; n: number } | null
   toasts: Toast[]
@@ -45,7 +47,7 @@ export interface State {
 }
 
 let state: State = {
-  world: null, openId: 'root', mode: 'board', selectedId: null, selectedItems: [], focus: null,
+  world: null, openId: 'root', mode: 'board', selectedId: null, selectedItems: [], picked: [], focus: null,
   toasts: [], saving: false, offline: false, touched: {}, dialog: null, editing: null,
   docked: null, naming: null, canBack: false, canForward: false,
 }
@@ -58,6 +60,9 @@ const listeners = new Set<() => void>()
 export function getState(): State { return state }
 export function setState(patch: Partial<State>): void {
   const next = { ...state, ...patch }
+  // There is one selection at a time: on the board, or in the sidebar.
+  if (patch.selectedItems?.length) next.picked = []
+  if (next.world?.id !== state.world?.id) next.picked = []
   // One document is never open twice: the two editors would argue.
   if (next.docked && next.docked === next.openId && next.mode === 'document') next.docked = null
   remember(state, next)
@@ -244,7 +249,7 @@ async function step(kind: 'undo' | 'redo'): Promise<void> {
 export function openEntity(id: string, mode?: Mode): void {
   if (!state.world || isTrashed(state.world, id)) return
   const m = mode ?? (state.mode === 'document' ? 'document' : 'board')
-  setState({ openId: id, mode: m, selectedId: null, selectedItems: [], dialog: null, editing: null })
+  setState({ openId: id, mode: m, selectedId: null, selectedItems: [], picked: [], dialog: null, editing: null })
 }
 /** Shows an entity where it lives: opens its parent's board and selects it. */
 export function reveal(id: string, mode?: Mode): void {
@@ -254,7 +259,7 @@ export function reveal(id: string, mode?: Mode): void {
   if ((mode && mode !== 'board') || !e.parentId) { openEntity(id, mode ?? 'board'); return }
   const item = Object.values(w.boards[e.parentId].items).find((i) => i.entityId === id)
   setState({
-    openId: e.parentId, mode: 'board', selectedId: id, selectedItems: item ? [item.id] : [], dialog: null,
+    openId: e.parentId, mode: 'board', selectedId: id, selectedItems: item ? [item.id] : [], picked: [], dialog: null,
     focus: { entityId: id, n: (state.focus?.n ?? 0) + 1 },
   })
 }
@@ -277,6 +282,7 @@ listeners.add(() => {
   if (state.selectedId) sel.add(state.selectedId)
   const items = state.world?.boards[state.openId]?.items ?? {}
   for (const i of state.selectedItems) if (items[i]?.entityId) sel.add(items[i].entityId!)
+  for (const id of state.picked) if (state.world?.entities[id] && !isTrashed(state.world, id)) sel.add(id)
   const v = { worldId: state.world?.id ?? null, entityId: state.world ? state.openId : null, mode: state.mode, selection: [...sel], docked: state.docked }
   const s = JSON.stringify(v)
   if (s === last) return

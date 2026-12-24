@@ -15,7 +15,8 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Go inside something | Double-click it. The path at the top leads back out. |
 | Write about it | Hover and click the page icon, or switch to **Page**. `@` links something, `/` adds headings and lists. |
 | Write a chapter | Open **Documents** on the left. **New book**, then the `+` beside it for sections, chapters and subchapters. Drag to reorder. |
-| See where a document is on the map | Right-click it in **Documents** |
+| See where a document is on the map | Right-click it in **Documents**, then **Show on the map** |
+| Rename, move, copy or delete something | Right-click it in the sidebar |
 | Link a word to a place | Highlight it, click **Link**, pick the place. Clicking the link goes there and keeps the document open at the side. |
 | Return to where you were | The arrows at the top left, or `Alt+Left` and `Alt+Right`. This never changes your work. |
 | Add your own assets | Select something and click **Save to Library**, or open **Library** and click **Add my own pictures**. They work in every world. |
@@ -24,7 +25,7 @@ Double-click **Start Polistar.cmd**. The first start installs and builds, which 
 | Show the same thing in two places | Drag it from the outline onto the board. It becomes a shortcut. |
 | Use your own map | The mountain button, then "Upload a map or picture" |
 | Move a group | Put a frame around it and drag the frame's title |
-| Select several | Hold Shift and drag, or Ctrl-click |
+| Select several | On the board: hold Shift and drag, or Ctrl-click. In the sidebar: Ctrl-click to add one, Shift-click for a range. Then drag them, right-click, or press Delete. |
 | Find anything | `Ctrl+K` |
 | Undo anything, including what Claude did | `Ctrl+Z`, or the clock button for the history |
 

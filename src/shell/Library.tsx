@@ -5,6 +5,8 @@ import { defaultArt } from '../../shared/entityTypes.ts'
 import { ArtView } from '../art/Art.tsx'
 import { addAsset } from '../board/BoardView.tsx'
 import { getState, openEntity } from '../store.ts'
+import { Plus } from 'lucide-react'
+import { RowMenu } from './RowMenu.tsx'
 import { topOf } from '../../shared/piece.ts'
 import { MyAssets } from './MyAssets.tsx'
 import { useMine } from './mine.ts'
@@ -14,6 +16,7 @@ const text = (a: Asset) => [a.node.name, a.category, a.node.summary, ...(a.node.
 export function Library() {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
+  const [menu, setMenu] = useState<{ a: Asset; x: number; y: number } | null>(null)
   const mine = useMine()
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const ours = mine.filter((a) => { const e = topOf(a), t = [a.name, e.type, e.summary, ...e.tags].join(' ').toLowerCase(); return words.every((x) => t.includes(x)) })
@@ -46,7 +49,8 @@ export function Library() {
                 const more = countNodes(a.node) - 1
                 return (
                   <button key={a.id} type="button" className="asset" draggable title={a.node.summary + (more ? `\nComes with ${more} more inside.` : '')}
-                    onDragStart={(e) => { e.dataTransfer.setData('polistar/asset', a.id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => use(a)}>
+                    onDragStart={(e) => { e.dataTransfer.setData('polistar/asset', a.id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => use(a)}
+                    onContextMenu={(e) => { e.preventDefault(); setMenu({ a, x: e.clientX, y: e.clientY }) }}>
                     <ArtView entity={{ type: a.node.type, name: a.node.name, art: a.node.art ?? defaultArt(a.node.type, a.id) }} size={62} />
                     <span>{a.node.name}</span>
                     {more > 0 && <em>+{more}</em>}
@@ -58,6 +62,7 @@ export function Library() {
         ))}
         {!groups.length && !showMine && <p className="muted" style={{ padding: 16 }}>Nothing in the library matches that.</p>}
       </div>
+      {menu && <RowMenu label={menu.a.node.name} x={menu.x} y={menu.y} close={() => setMenu(null)} items={[{ icon: <Plus size={15} />, label: 'Add to this board', run: () => use(menu.a) }]} />}
     </div>
   )
 }
