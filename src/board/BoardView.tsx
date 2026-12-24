@@ -32,6 +32,9 @@ export function BoardView({ entityId }: { entityId: string }) {
   return <ReactFlowProvider key={entityId}><BoardInner boardId={entityId} /></ReactFlowProvider>
 }
 
+// Without Ctrl here, React Flow ignores a drag on empty space while Ctrl is still down from zooming.
+const PAN_KEYS = ['Space', 'Control', 'Meta']
+
 function BoardInner({ boardId }: { boardId: string }) {
   const world = useWorld()
   const board = world.boards[boardId]
@@ -251,7 +254,7 @@ function BoardInner({ boardId }: { boardId: string }) {
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         connectionMode={ConnectionMode.Loose} connectionRadius={14} onConnectEnd={onConnectEnd}
-        minZoom={0.08} maxZoom={2.5} panOnDrag={[0, 1]} selectionKeyCode="Shift" multiSelectionKeyCode={['Control', 'Meta', 'Shift']} selectionMode={SelectionMode.Partial}
+        minZoom={0.08} maxZoom={2.5} panOnDrag={[0, 1]} panActivationKeyCode={PAN_KEYS} selectionKeyCode="Shift" multiSelectionKeyCode={['Control', 'Meta', 'Shift']} selectionMode={SelectionMode.Partial}
         panOnScroll zoomOnDoubleClick={false} deleteKeyCode={null} elevateNodesOnSelect={false} elevateEdgesOnSelect={false} zIndexMode="manual" onlyRenderVisibleElements
         defaultViewport={viewports.get(boardId)} fitView={!viewports.has(boardId)} fitViewOptions={FIT}
         onInit={() => sky(flow.getViewport())}
